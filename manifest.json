@@ -1,0 +1,13 @@
+{
+  "name": "Backgammon",
+  "short_name": "Backgammon",
+  "description": "Play backgammon against tiered AI opponents with match play, a doubling cube, and provably fair dice.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b3d2e",
+  "theme_color": "#0b3d2e",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
