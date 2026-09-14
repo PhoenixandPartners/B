@@ -43,6 +43,61 @@
     setupScreen.hidden = false;
   });
 
+  // ---------------- Board style (a chess-app-style skin picker) ----------------
+
+  const BOARD_STYLES = [
+    { key: 'walnut', label: 'Walnut' },
+    { key: 'emerald', label: 'Emerald' },
+    { key: 'navy', label: 'Tournament' },
+    { key: 'noir', label: 'Noir' },
+  ];
+
+  function swatchButtonsHtml() {
+    return BOARD_STYLES.map((s) => `<button type="button" data-value="${s.key}"><span class="swatch swatch-${s.key}"></span>${s.label}</button>`).join('');
+  }
+  el('board-style-group-ingame').innerHTML = swatchButtonsHtml();
+
+  function applyBoardStyle(key) {
+    document.documentElement.dataset.board = key;
+    try {
+      localStorage.setItem('backgammon.boardStyle', key);
+    } catch (e) {
+      /* private browsing / storage disabled -- the choice just won't persist */
+    }
+    document.querySelectorAll('.swatches button').forEach((b) => b.classList.toggle('selected', b.dataset.value === key));
+  }
+
+  function loadSavedBoardStyle() {
+    let saved = 'walnut';
+    try {
+      saved = localStorage.getItem('backgammon.boardStyle') || 'walnut';
+    } catch (e) {
+      /* ignore */
+    }
+    applyBoardStyle(saved);
+  }
+  loadSavedBoardStyle();
+
+  document.addEventListener('click', (e) => {
+    const swatchBtn = e.target.closest('.swatches button');
+    if (swatchBtn) {
+      applyBoardStyle(swatchBtn.dataset.value);
+      const pop = el('board-style-popover');
+      if (pop && !pop.hidden) pop.hidden = true;
+      return;
+    }
+    const popover = el('board-style-popover');
+    if (popover && !popover.hidden && !popover.contains(e.target) && e.target !== el('btn-board-style')) {
+      popover.hidden = true;
+    }
+  });
+
+  el('btn-board-style').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const pop = el('board-style-popover');
+    pop.hidden = !pop.hidden;
+  });
+
   let game = null;
   let selectedOrigin = null; // 'bar' | number | null
 
@@ -58,6 +113,9 @@
 
   function startNewMatch() {
     selectedOrigin = null;
+    lastMovesCount = 0;
+    lastMovesPlayer = null;
+    lastPhase = null;
     const delays = fastMode ? { aiDelayMs: 20, moveDelayMs: 20 } : {};
     game = Game.createGame({ matchLength, aiLevel, humanColor, ...delays });
     game.subscribe(render);
@@ -68,7 +126,7 @@
 
   const boardEl = el('board');
 
-  function buildPoint(idx, rowClass, positionInQuadrant) {
+  function buildPoint(idx) {
     const point = document.createElement('div');
     point.className = 'point ' + ((idx + 1) % 2 === 0 ? 'dark' : 'light');
     point.dataset.idx = String(idx);
@@ -245,8 +303,14 @@
       el('need-white').textContent = '';
       el('need-black').textContent = '';
     }
+    el('pip-white').textContent = Rules.pipCount('white', state.board);
+    el('pip-black').textContent = Rules.pipCount('black', state.board);
     el('crawford-badge').hidden = !state.match.crawfordGame;
     el('ai-level-badge').textContent = 'AI: ' + cap(state.aiLevel);
+
+    const activePlayer = state.phase === 'match-over' ? null : state.currentPlayer;
+    document.querySelector('.score-box[data-player="white"]').classList.toggle('active', activePlayer === 'white');
+    document.querySelector('.score-box[data-player="black"]').classList.toggle('active', activePlayer === 'black');
   }
 
   function cap(s) {
@@ -264,13 +328,16 @@
     const showRoll = state.phase === 'pre-roll' && state.currentPlayer === state.humanPlayer;
     const showDouble = showRoll && humanCanDouble(state);
     const showAcceptDecline = state.phase === 'double-offered' && state.match.pendingDouble && Rules.otherPlayer(state.match.pendingDouble.by) === state.humanPlayer;
-    const showDone = state.phase === 'moving' && isHumanMoving(state) && state.movesMade.length > 0 && game.allowedNextMoves().length === 0;
+    const humanMoving = isHumanMoving(state);
+    const noMovesLeft = humanMoving && game.allowedNextMoves().length === 0;
 
     el('btn-roll').hidden = !showRoll;
     el('btn-double').hidden = !showDouble;
     el('btn-accept').hidden = !showAcceptDecline;
     el('btn-decline').hidden = !showAcceptDecline;
-    el('btn-done').hidden = !showDone;
+    el('btn-done').hidden = !noMovesLeft;
+    el('btn-done').textContent = state.movesMade.length > 0 ? 'Confirm' : 'Continue';
+    el('btn-undo').hidden = !(humanMoving && state.movesMade.length > 0);
   }
 
   function humanCanDouble(state) {
@@ -295,7 +362,13 @@
     }
     if (state.phase === 'moving' && isHumanMoving(state)) {
       const remaining = game.allowedNextMoves().length;
-      box.textContent = remaining > 0 ? 'Tap a checker, then tap where to move it.' : 'No more legal moves this turn.';
+      if (remaining > 0) {
+        box.textContent = 'Tap a checker, then tap where to move it.';
+      } else if (state.movesMade.length === 0) {
+        box.textContent = 'No legal move with this roll — tap Continue.';
+      } else {
+        box.textContent = 'Tap Confirm to end your turn, or Undo to try different moves.';
+      }
       return;
     }
     box.textContent = '';
@@ -318,7 +391,6 @@
       return;
     }
     overlay.hidden = false;
-    const lastLine = state.log[state.log.length - 1] || '';
     if (state.phase === 'match-over') {
       el('result-title').textContent = `${cap(state.match.winner)} wins the match!`;
       el('result-detail').textContent = `Final score: White ${state.match.score.white} – Black ${state.match.score.black}.`;
@@ -331,8 +403,68 @@
     }
   }
 
+  // ---------------- Move animation ----------------
+  // Rather than diffing board arrays (ambiguous for undos/resets), we watch
+  // state.movesMade grow by exactly one entry for the SAME player mid-turn --
+  // that unambiguously identifies "one checker just moved, animate it" and
+  // naturally does nothing for undos, new turns, or new games.
+
+  let lastMovesCount = 0;
+  let lastMovesPlayer = null;
+  let lastPhase = null;
+
+  function elementForSlot(player, slot) {
+    if (slot === 'bar') return boardEl.querySelector(`.bar-cell[data-bar="${player}"]`);
+    if (slot === 'off') return boardEl.querySelector(`.off-cell[data-off="${player}"]`);
+    return boardEl.querySelector(`.point[data-idx="${slot}"]`);
+  }
+
+  function animateFlight(fromEl, toEl, color) {
+    if (!fromEl || !toEl) return;
+    const fromRect = fromEl.getBoundingClientRect();
+    const toRect = toEl.getBoundingClientRect();
+    const size = Math.max(14, fromRect.width * 0.78);
+    const clone = document.createElement('div');
+    clone.className = 'checker flying ' + color;
+    clone.style.width = size + 'px';
+    clone.style.height = size + 'px';
+    clone.style.left = fromRect.left + fromRect.width / 2 - size / 2 + 'px';
+    clone.style.top = fromRect.top + fromRect.height / 2 - size / 2 + 'px';
+    document.body.appendChild(clone);
+    const dx = toRect.left + toRect.width / 2 - (fromRect.left + fromRect.width / 2);
+    const dy = toRect.top + toRect.height / 2 - (fromRect.top + fromRect.height / 2);
+    const anim = clone.animate(
+      [
+        { transform: 'translate(0, 0) scale(1)' },
+        { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - Math.abs(dx) * 0.06 - 14}px) scale(1.08)`, offset: 0.55 },
+        { transform: `translate(${dx}px, ${dy}px) scale(1)` },
+      ],
+      { duration: 320, easing: 'cubic-bezier(.32,.9,.35,1)' }
+    );
+    anim.onfinish = () => clone.remove();
+  }
+
+  function maybeAnimateLastMove(state) {
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isNewStep =
+      !reduceMotion &&
+      state.phase === 'moving' &&
+      lastPhase === 'moving' &&
+      state.currentPlayer === lastMovesPlayer &&
+      state.movesMade.length === lastMovesCount + 1;
+    if (isNewStep) {
+      const mv = state.movesMade[state.movesMade.length - 1];
+      const color = state.currentPlayer;
+      animateFlight(elementForSlot(color, mv.from), elementForSlot(color, mv.to), color);
+    }
+    lastMovesCount = state.phase === 'moving' ? state.movesMade.length : 0;
+    lastMovesPlayer = state.currentPlayer;
+    lastPhase = state.phase;
+  }
+
   function render(state) {
     if (!state || !state.board) return;
+    maybeAnimateLastMove(state);
     for (const idx of [...QUADRANTS.topLeft, ...QUADRANTS.topRight, ...QUADRANTS.bottomLeft, ...QUADRANTS.bottomRight]) {
       renderPointCheckers(idx, state.board.points[idx]);
     }
@@ -407,9 +539,19 @@
   el('btn-accept').addEventListener('click', () => game.acceptDouble());
   el('btn-decline').addEventListener('click', () => game.declineDouble());
   el('btn-done').addEventListener('click', () => {
-    // Dice remain that could theoretically still be played by rule, but if
-    // the player has no legal moves left this is a no-op safety valve; the
-    // engine already auto-advances the turn once no moves remain.
+    try {
+      game.confirmTurn();
+    } catch (err) {
+      console.error(err);
+    }
+  });
+  el('btn-undo').addEventListener('click', () => {
+    selectedOrigin = null;
+    try {
+      game.undoTurn();
+    } catch (err) {
+      console.error(err);
+    }
   });
 
   el('log-toggle').addEventListener('click', () => {

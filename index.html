@@ -51,6 +51,24 @@
           </div>
         </label>
 
+        <label class="field">
+          <span>Board style</span>
+          <div class="swatches" id="board-style-group" role="radiogroup" aria-label="Board style">
+            <button type="button" data-value="walnut" class="selected" aria-label="Walnut">
+              <span class="swatch swatch-walnut"></span>Walnut
+            </button>
+            <button type="button" data-value="emerald" aria-label="Emerald">
+              <span class="swatch swatch-emerald"></span>Emerald
+            </button>
+            <button type="button" data-value="navy" aria-label="Tournament">
+              <span class="swatch swatch-navy"></span>Tournament
+            </button>
+            <button type="button" data-value="noir" aria-label="Noir">
+              <span class="swatch swatch-noir"></span>Noir
+            </button>
+          </div>
+        </label>
+
         <button id="btn-start" class="primary big">Start match</button>
 
         <button id="btn-how-to-play" class="link">How dice fairness &amp; rules work</button>
@@ -76,48 +94,64 @@
 
     <!-- ============ GAME SCREEN ============ -->
     <section id="game-screen" class="screen" hidden>
-      <header id="topbar">
-        <div class="score-box" data-player="black">
-          <span class="score-label">Black</span>
-          <span class="score-value" id="score-black">0</span>
-          <span class="score-need" id="need-black"></span>
-        </div>
-        <div class="match-info">
-          <span id="crawford-badge" hidden>Crawford game</span>
-          <span id="ai-level-badge"></span>
-        </div>
-        <div class="score-box" data-player="white">
-          <span class="score-label">White (you)</span>
-          <span class="score-value" id="score-white">0</span>
-          <span class="score-need" id="need-white"></span>
-        </div>
-      </header>
+      <div id="game-layout">
 
-      <div id="board-wrap">
-        <div id="board" aria-label="Backgammon board"></div>
-      </div>
-
-      <div id="controls">
-        <div id="cube-row">
-          <div id="cube" title="Doubling cube">1</div>
-          <div id="dice-tray"></div>
-          <div id="turn-indicator"></div>
+        <div id="board-wrap">
+          <div id="board" aria-label="Backgammon board"></div>
         </div>
 
-        <div id="action-row">
-          <button id="btn-roll" class="primary" hidden>Roll dice</button>
-          <button id="btn-double" hidden>Double</button>
-          <button id="btn-accept" class="primary" hidden>Accept</button>
-          <button id="btn-decline" hidden>Decline</button>
-          <button id="btn-done" class="primary" hidden>Done</button>
+        <div id="side-panel">
+          <header id="topbar">
+            <div class="score-box" data-player="black">
+              <span class="score-label">Black</span>
+              <span class="score-value" id="score-black">0</span>
+              <span class="score-need" id="need-black"></span>
+              <span class="score-pip" id="pip-black"></span>
+            </div>
+            <div class="match-info">
+              <span id="crawford-badge" hidden>Crawford game</span>
+              <span id="ai-level-badge"></span>
+              <button id="btn-board-style" class="icon-btn" title="Change board style" aria-label="Change board style">&#9670;</button>
+            </div>
+            <div class="score-box" data-player="white">
+              <span class="score-label">White (you)</span>
+              <span class="score-value" id="score-white">0</span>
+              <span class="score-need" id="need-white"></span>
+              <span class="score-pip" id="pip-white"></span>
+            </div>
+          </header>
+
+          <div id="board-style-popover" class="popover" hidden>
+            <div class="swatches" id="board-style-group-ingame" role="radiogroup" aria-label="Board style"></div>
+          </div>
+
+          <div id="controls">
+            <div id="cube-row">
+              <div id="cube" title="Doubling cube">1</div>
+              <div id="dice-tray"></div>
+              <div id="turn-indicator"></div>
+            </div>
+
+            <div id="action-row">
+              <button id="btn-double" class="cta-small" hidden>Double</button>
+              <button id="btn-roll" class="cta-big" hidden>
+                <span class="cta-big-label">Roll</span>
+              </button>
+              <button id="btn-decline" class="cta-small" hidden>Decline</button>
+              <button id="btn-accept" class="cta-mid primary" hidden>Accept</button>
+              <button id="btn-undo" class="cta-small" hidden>Undo</button>
+              <button id="btn-done" class="cta-mid primary" hidden>Confirm</button>
+            </div>
+
+            <div id="message" role="status"></div>
+          </div>
+
+          <div id="log-wrap">
+            <button id="log-toggle">Match log &#9662;</button>
+            <div id="log" hidden></div>
+          </div>
         </div>
 
-        <div id="message" role="status"></div>
-      </div>
-
-      <div id="log-wrap">
-        <button id="log-toggle">Match log ▾</button>
-        <div id="log" hidden></div>
       </div>
 
       <!-- Game / match over overlay -->

@@ -49,9 +49,11 @@
       const board = Rules.createInitialBoard();
       const { white, black, starter } = Rules.initialRoll(Dice.rollDie);
       state.board = board;
+      state.turnStartBoard = Rules.cloneBoard(board);
       state.currentPlayer = starter;
       state.gameOver = false;
-      state.turnSequences = Rules.generateTurns(board, starter, [white, black]);
+      state.diceValues = [white, black];
+      state.turnSequences = Rules.generateTurns(board, starter, state.diceValues);
       state.movesMade = [];
       state.dice = { values: [white, black], isDouble: false };
       state.phase = 'moving';
@@ -107,6 +109,8 @@
     function rollAndProceed() {
       const { dice, values, isDouble } = Dice.rollDice();
       state.dice = { values, isDouble };
+      state.diceValues = dice;
+      state.turnStartBoard = Rules.cloneBoard(state.board);
       state.turnSequences = Rules.generateTurns(state.board, state.currentPlayer, dice);
       state.movesMade = [];
       state.phase = 'moving';
@@ -114,7 +118,9 @@
       if (state.turnSequences.length === 1 && state.turnSequences[0].moves.length === 0) {
         log(`${cap(state.currentPlayer)} has no legal move.`);
         notify();
-        wait(endTurn, moveDelayMs);
+        // The AI just passes; a human gets to see the board and taps
+        // Continue themselves rather than having the turn vanish on them.
+        if (aiOf(state.currentPlayer)) wait(endTurn, moveDelayMs);
         return;
       }
       notify();
@@ -139,12 +145,26 @@
         finishGameFromBoard(state.currentPlayer);
         return;
       }
-      if (allowedNextMoves().length === 0) {
-        notify();
-        wait(endTurn, moveDelayMs);
-        return;
-      }
+      // Wait for an explicit confirmTurn() instead of auto-ending: the human
+      // gets a chance to review (and undoTurn(), if they change their mind)
+      // before the turn actually passes.
       notify();
+    }
+
+    function undoTurn() {
+      if (state.phase !== 'moving') throw new Error('Nothing to undo right now.');
+      if (state.movesMade.length === 0) throw new Error('No moves to undo yet.');
+      state.board = Rules.cloneBoard(state.turnStartBoard);
+      state.movesMade = [];
+      state.turnSequences = Rules.generateTurns(state.board, state.currentPlayer, state.diceValues);
+      log(`${cap(state.currentPlayer)} undoes this turn's moves.`);
+      notify();
+    }
+
+    function confirmTurn() {
+      if (state.phase !== 'moving') throw new Error('Nothing to confirm right now.');
+      if (allowedNextMoves().length !== 0) throw new Error('You still have a legal move to make with these dice.');
+      endTurn();
     }
 
     function endTurn() {
@@ -248,6 +268,7 @@
         }
         const mv = chosen.moves[i];
         state.board = Rules.applyMove(state.board, player, mv);
+        state.movesMade = state.movesMade.concat(mv);
         i += 1;
         notify();
         wait(step, moveDelayMs);
@@ -286,6 +307,8 @@
       acceptDouble,
       declineDouble,
       playMove,
+      undoTurn,
+      confirmTurn,
       startNewGame,
       allowedNextMoves,
       getState: () => state,
