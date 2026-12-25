@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const T = require('../js/trophies.js');
 const { Match, pack } = require('../js/match.js');
 
-const game = (o) => ({ won: true, kind: 1, how: 'off', cube: 1, points: 1, matchOver: false, length: 5, bot: 'rosa', prime: false, closeout: false, wasHit: true, barHits: 0, cashed: false, low: null, pr: null, n: 0, luck: null, ...o });
+const game = (o) => ({ won: true, kind: 1, how: 'off', cube: 1, points: 1, matchOver: false, length: 5, bot: 'rosa', prime: false, closeout: false, wasHit: true, barHits: 0, cashed: false, low: null, acc: null, n: 0, luck: null, ...o });
 const bot = { key: 'rosa', rating: 1500 };
 
 test('every achievement is well formed', () => {
@@ -18,7 +18,7 @@ test('every achievement is well formed', () => {
 
 test('nothing is earned by losing, except for finishing games', () => {
   const b = T.blank();
-  for (let i = 0; i < 9; i++) assert.deepEqual(T.finish(b, game({ won: false, pr: null }), bot).fresh, []);
+  for (let i = 0; i < 9; i++) assert.deepEqual(T.finish(b, game({ won: false }), bot).fresh, []);
   assert.deepEqual(T.finish(b, game({ won: false }), bot).fresh.map((x) => x.key), ['hourglass']);
 });
 
@@ -36,7 +36,7 @@ test('medals: a game is bronze, a match to 3 silver with a prize, a match to 7 g
 test('with hints a match still counts as a win, but not for silver, gold, rating or fine play', () => {
   const b = T.blank(), r = T.finish(b, game({ matchOver: true, length: 7, helped: true }), bot);
   assert.deepEqual([r.medal.tier, r.medal.prize, r.rating, b.rating, b.wins], ['bronze', false, null, 1500, 1]);
-  assert.deepEqual(T.reviewed(b, game({ helped: true, pr: 1, n: 40 })), []);
+  assert.deepEqual(T.reviewed(b, game({ helped: true, acc: 99, n: 40 })), []);
 });
 
 test('each achievement is announced once per tier', () => {
@@ -48,10 +48,10 @@ test('each achievement is announced once per tier', () => {
 test('achievements that need the review arrive with it', () => {
   const b = T.blank();
   T.finish(b, game({ low: null }), bot);
-  const got = T.reviewed(b, game({ low: 0.02, pr: 5.1, n: 30, luck: -1.2 }));
+  const got = T.reviewed(b, game({ low: 0.02, acc: 92.1, n: 30, luck: -1.2 }));
   assert.deepEqual(got.map((x) => [x.key, x.tier]), [['comeback', 'gold'], ['scales', 'gold'], ['seal', 'silver']]);
-  assert.deepEqual(T.reviewed(b, game({ low: 0.02, pr: 5.1, n: 30, luck: -1.2 })), []);
-  assert.deepEqual(T.reviewed(T.blank(), game({ won: false, pr: 1, n: 5 })), [], 'too few decisions to judge');
+  assert.deepEqual(T.reviewed(b, game({ low: 0.02, acc: 92.1, n: 30, luck: -1.2 })), []);
+  assert.deepEqual(T.reviewed(T.blank(), game({ won: false, acc: 99, n: 5 })), [], 'too few decisions to judge');
 });
 
 test('facts are read correctly from a real game log', () => {
@@ -62,7 +62,7 @@ test('facts are read correctly from a real game log', () => {
   m.s.log.push({ t: 'move', p: 0, d: [6, 1], steps: [{ from: 24, to: 18, die: 6, hit: true }], b: wall, e: wall, a: { w: 0.4 } });
   m.s.log.push({ t: 'move', p: 1, d: [6, 1], steps: [{ from: 5, to: 4, die: 1, hit: true }], b: wall, e: wall, a: { w: 0.93 } });
   m.s.phase = 'move'; m.finish(0, 2, 'off');
-  const f = T.factsOf(m.s, 0, { pr: 4, n: 20, luck: 0.3 });
+  const f = T.factsOf(m.s, 0, { acc: 94, n: 20, luck: 0.3 });
   assert.deepEqual([f.won, f.kind, f.prime, f.closeout, f.barHits, f.wasHit, f.matchOver, f.bot], [true, 2, true, true, 1, true, true, 'zara']);
   assert.ok(Math.abs(f.low - 0.07) < 1e-9);
   assert.equal(T.factsOf(m.s, 1, null).won, false);

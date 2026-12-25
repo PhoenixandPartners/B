@@ -166,8 +166,10 @@
 
     // ---- dice
     dieSpot(p, i, n) {
-      const g = this.g, f = p === this.viewer ? g.right : g.left, s = this.ds * (n > 2 ? 0.84 : 1), gap = s * (n > 2 ? 0.2 : 0.34);
-      return { x: f.x + f.w / 2 + (i - (n - 1) / 2) * (s + gap), y: g.cy, s: s / this.ds };
+      const g = this.g, f = p === this.viewer ? g.right : g.left, s = this.ds * (n > 2 ? (g.tall ? 0.8 : 0.84) : 1), gap = s * (n > 2 ? 0.2 : 0.34);
+      if (g.tall && n > 2) return { x: f.x + f.w / 2 + ((i % 2) - 0.5) * (s + gap), y: g.cy + ((i >> 1) - 0.5) * (s + gap), s: s / this.ds }; // upright: two by two, clear of the buttons in the middle
+      const mid = g.tall ? (f === g.right ? 0.6 : 0.4) : 0.5;
+      return { x: f.x + f.w * mid + (i - (n - 1) / 2) * (s + gap), y: g.cy, s: s / this.ds };
     }
     makeDie(p, v) {
       const w = mk('div', 'die p' + p, this.dice3d); mk('i', 'dsh', w);
@@ -273,6 +275,13 @@
         const n = this.stacks[p][s.from].length, q = this.slot(p, s.from, n, n + 1);
         const m = mk('i', 'was', this.marks); m.style.transform = `translate(${q.x}px,${q.y}px)`;
       }
+    }
+
+    badge(p, loc, html) { // the verdict on a move, pinned to the checker that made it
+      const k = this.key(loc), n = this.stacks[p][k].length, q = this.slot(p, k, Math.max(0, n - 1), n), g = this.g, m = mk('span', 'badge', this.marks), r = g.d * 0.36;
+      m.innerHTML = html;
+      const x = Math.min(g.w - g.d * 0.3, q.x + r), y = Math.max(g.d * 0.3, q.y - r);
+      m.style.transform = `translate(${x}px,${y}px)`;
     }
 
     // ---- arrows for hints, lessons and review

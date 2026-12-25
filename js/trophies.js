@@ -25,7 +25,7 @@
     { key: 'cube', group: 'On the board', name: 'High stakes', how: ['Win with the cube at 4', 'Win with the cube at 8', 'Win with the cube at 16'], goals: [4, 8, 16], unit: 'cube', value: (f) => (f.won && f.cube >= 4 ? f.cube : 0) },
     { key: 'comeback', group: 'Skill and nerve', name: 'Never say never', how: ['Win from under a 20% chance', 'Win from under 10%', 'Win from under 3%'], goals: [80, 90, 97], unit: 'low', value: (f) => (f.won && f.low !== null ? 100 - f.low * 100 : 0) },
     { key: 'scales', group: 'Skill and nerve', name: 'Against the dice', how: ['Win with luck half a point against you', 'Win with luck a full point against you'], goals: [0.5, 1], unit: 'luck', value: (f) => (f.won && f.luck !== null ? -f.luck : 0) },
-    { key: 'seal', group: 'Skill and nerve', name: 'Fine play', how: ['Finish a game with an error rate under 12', 'Under 7', 'Under 4'], goals: [88, 93, 96], unit: 'pr', value: (f) => (f.pr !== null && f.n >= 12 && !f.helped ? 100 - f.pr : 0) },
+    { key: 'seal', group: 'Skill and nerve', name: 'Fine play', how: ['Play a game with 85% accuracy', 'Play a game with 90% accuracy', 'Play a game with 95% accuracy'], goals: [85, 90, 95], unit: 'acc', value: (f) => (f.acc && f.n >= 12 && !f.helped ? f.acc : 0) },
     { key: 'compass', group: 'Skill and nerve', name: 'Grand tour', how: ['Beat three different opponents', 'Beat six', 'Beat all nine'], goals: [3, 6, 9], value: (f, b) => Object.keys(b.bots).length },
     { key: 'crown', group: 'Skill and nerve', name: 'Giant slayer', how: ['Win a game against Caspian', 'Win a match to 3 or longer against him', 'Win a match to 7 or longer against him'], goals: [1, 2, 3], unit: 'tier', value: (f, b) => b.bots.caspian || 0 },
     { key: 'book', group: 'Curiosity', name: 'Scholar', how: ['Finish a lesson', 'Finish four lessons', 'Finish all the lessons'], goals: [1, 4, 8], value: (f, b) => b.lessons },
@@ -38,7 +38,7 @@
   function factsOf(s, me, grade) {
     const r = s.result, f = {
       won: r.winner === me, kind: r.kind, how: r.how, cube: r.cube, points: r.points, matchOver: r.matchOver, length: s.length, bot: s.level, helped: !!s.helped,
-      prime: false, closeout: false, wasHit: false, barHits: 0, cashed: r.how === 'drop' && r.winner === me, low: null, pr: null, n: 0, luck: null,
+      prime: false, closeout: false, wasHit: false, barHits: 0, cashed: r.how === 'drop' && r.winner === me, low: null, acc: null, n: 0, luck: null,
     };
     for (const e of s.log) {
       if (e.t !== 'move') continue;
@@ -49,7 +49,7 @@
       for (let i = 0; i < 24; i++) { run = b[me * 25 + i] >= 2 ? run + 1 : 0; if (run >= 6) f.prime = true; }
       if (b[(1 - me) * 25 + R.BAR]) { let shut = true; for (let i = 0; i < 6; i++) if (b[me * 25 + i] < 2) shut = false; if (shut) f.closeout = true; }
     }
-    if (grade) Object.assign(f, { pr: grade.pr, n: grade.n, luck: grade.luck, low: lowest(s, me) });
+    if (grade) Object.assign(f, { acc: grade.acc, n: grade.n, luck: grade.luck, low: lowest(s, me) });
     return f;
   }
   // The player's worst winning chance at any point (known once the review is done).
@@ -79,7 +79,7 @@
     }
     return fresh;
   }
-  const NONE = { won: false, kind: 0, how: '', cube: 1, length: 0, prime: false, closeout: false, wasHit: true, low: null, pr: null, n: 0, luck: null };
+  const NONE = { won: false, kind: 0, how: '', cube: 1, length: 0, prime: false, closeout: false, wasHit: true, low: null, acc: null, n: 0, luck: null };
   const tierOf = (a, t) => (!t ? null : a.goals.length === 1 ? 'gold' : TIERS[t - 1 + (a.goals.length === 2 ? 1 : 0)]);
 
   // Count one finished game. Call once per game, straight away.

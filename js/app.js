@@ -1,7 +1,7 @@
 // The screens around the board: home, new match, boards, settings, statistics,
 // dice record, rules, results. Also sizes the board to the window.
 (function (root) {
-  const { Rules: R, Match, Store, Sound, Play, Dice, Art, Engine, Trophies: T } = root.BG;
+  const { Rules: R, Match, Store, Sound, Play, Dice, Art, Engine, Trophies: T, Review } = root.BG;
   const { $, esc, plural, pct, wait, KIND } = root.BG.util;
   const S = Store.settings, app = $('app'), sheet = $('sheet');
 
@@ -28,6 +28,8 @@
 
   const App = {
     screen: 'home', el: app,
+    levels: () => known,
+    sheetIs: (id) => sheet.open && !!sheet.querySelector('#' + id),
     level(k) { return levels().find((l) => l.key === k) || { name: 'Computer', key: k }; },
 
     // ---- size and look
@@ -38,14 +40,14 @@
       const clamp = (a, x, b) => Math.max(a, Math.min(b, x));
       let w, h;
       if (wide) { // the board first; the side rails share what is left
-        const l = clamp(104, W * 0.115, 170), r = clamp(118, W * 0.15, 210), gaps = 20;
+        const rev = app.classList.contains('reviewing'), l = clamp(104, W * 0.115, 170), r = rev ? clamp(214, W * 0.27, 340) : clamp(118, W * 0.15, 210), gaps = 20;
         h = ph; w = Math.min(pw - l - r - gaps, h * 1.62); h = Math.min(h, w / 1.27);
-        const spare = pw - gaps - w, lw = clamp(l, spare * 0.42, 230), rw = clamp(r, spare * 0.58, 330);
+        const spare = pw - gaps - w, rw = clamp(r, spare * 0.58, rev ? 380 : 330), lw = clamp(l, Math.min(spare * 0.42, spare - rw), 230);
         app.style.setProperty('--lw', lw + 'px'); app.style.setProperty('--rw', rw + 'px');
         app.classList.toggle('roomy', lw >= 158);
       } else {
         app.classList.remove('roomy');
-        const room = ph - $('plate1').offsetHeight - $('plate0').offsetHeight - 30 - 96;
+        const free = ph - $('plate1').offsetHeight - $('plate0').offsetHeight - 30, room = free - (app.classList.contains('reviewing') ? clamp(200, free - pw * 1.06, 290) : 96); // the review needs more room for words
         w = pw; h = Math.min(room, w * 1.24);
         if (h < w * 1.04) h = Math.min(room, w * 0.84);
       }
@@ -72,7 +74,8 @@
     // ---- home
     home() {
       this.play.stop();
-      this.play.rev = null;
+      clearInterval(this.play.count); this.play.count = null; // the pip count may still be ticking
+      this.play.m = null; this.play.rev = null; this.play.practice = null; app.classList.remove('reviewing');
       this.screen = 'home'; app.dataset.screen = 'home';
       try { sessionStorage.removeItem('backgammon.playing'); } catch (_) { /* fine without */ }
       this.close();
@@ -93,6 +96,7 @@
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
       v.setCube({ show: true, value: 1, owner: -1, offer: false });
       try { await Engine.ready; } catch (_) { return; }
+      if (!on()) return;
       v.sound = null;
       for (let g = 0; on(); g++) {
         let b = R.startBoard(), p = g % 2;
@@ -117,8 +121,9 @@
         await wait(2500);
       }
     },
+    avatar(s) { if (s.mode === 'bot') document.documentElement.style.setProperty('--avatar', `url(${Art.medal(EMBLEM[s.level] || 'star', 44, { dpr: 3, tier: ['plain', ...T.TIERS][won(s.level)] }).toDataURL()})`); },
     enter(m) {
-      if (m.s.mode === 'bot') document.documentElement.style.setProperty('--avatar', `url(${Art.medal(EMBLEM[m.s.level] || 'star', 44, { dpr: 3, tier: ['plain', ...T.TIERS][won(m.s.level)] }).toDataURL()})`);
+      this.avatar(m.s);
       this.screen = 'play'; app.dataset.screen = 'play';
       try { sessionStorage.setItem('backgammon.playing', '1'); } catch (_) { /* fine without */ }
       this.close();
@@ -135,8 +140,10 @@
 
     tools() {
       const p = this.play, s = p.m && p.s, t = $('tools');
-      const html = `<button data-go="menu" aria-haspopup="dialog">${icon('menu')}Menu</button><button data-go="hint" id="t-hint">${icon('hint')}Hint</button>`;
-      if (!t.firstChild) t.innerHTML = html;
+      const rev = !!(p.rev && p.rev.framed), was = t.dataset.rev === '1';
+      if (!t.firstChild || rev !== was) t.innerHTML = rev ? `<button data-go="rev" data-a="summary">${icon('stats')}Report</button><button data-go="rev" data-a="exit">${icon('x')}Leave</button>` : `<button data-go="menu" aria-haspopup="dialog">${icon('menu')}Menu</button><button data-go="hint" id="t-hint">${icon('hint')}Hint</button>`;
+      t.dataset.rev = rev ? '1' : '';
+      if (rev) return;
       const can = s && !p.busy && !p.rev && !p.auto && s.phase !== 'over' && s.phase !== 'opening' && p.human(s.phase === 'double' ? 1 - s.turn : s.turn);
       $('t-hint').disabled = !can; $('t-hint').setAttribute('aria-pressed', !!p.hinted);
     },
@@ -248,21 +255,30 @@
       const pts = `${plural(r.points, 'point')}${r.cube > 1 && r.kind > 1 && !r.jacobyCut ? ` (${r.kind} × cube at ${r.cube})` : r.cube > 1 ? ` (cube at ${r.cube})` : ''}`;
       this.open(`${w} ${you ? 'win' : 'wins'} ${name}`, `<p>${esc(how)} ${pts}.${r.jacobyCut ? ' Gammons count once in unlimited play until the cube has been turned.' : ''}</p>
         <div class="nums"><div><b>${s.score[p.view.viewer]}–${s.score[1 - p.view.viewer]}</b><span>${s.length ? `match to ${s.length}` : `after ${plural(s.games.length, 'game')}`}</span></div><div id="perf" style="display:contents"></div></div><p class="dim" id="perf-note"></p><div id="won"></div>`,
-      `<button class="btn fill" data-go="home">Home</button><button class="btn fill" data-go="review">Review</button><button class="btn pri fill" data-go="next">${r.matchOver ? 'Rematch' : 'Next game'}</button>`);
+      `<button class="btn fill" data-go="home">Home</button><button class="btn fill" data-go="review">Game review</button><button class="btn pri fill" data-go="next">${r.matchOver ? 'Rematch' : 'Next game'}</button>`);
       this.showAward();
       this.perf();
-      p.onStudied = () => this.perf();
     },
-    perf() {
-      const s = this.play.m && this.play.s, box = $('perf');
-      if (!s || !s.result) return;
-      const g = this.play.grade(s, s.you), rec = Store.stats.games[Store.stats.games.length - 1];
-      if (s.mode === 'bot' && !g.todo && g.pr !== null && rec && rec.t === s.result.at && rec.pr === undefined) { Object.assign(rec, { pr: +g.pr.toFixed(2), n: g.n, luck: +g.luck.toFixed(3) }); Store.saveStats(); this.awardLate(s, g); }
-      if (!box || !box.isConnected || s.mode !== 'bot') return;
-      if (g.todo) { box.innerHTML = ''; $('perf-note').textContent = `Reviewing your play, ${plural(g.todo, 'move')} to go`; return; }
-      if (g.pr === null) { $('perf-note').textContent = ''; return; }
-      box.innerHTML = `<div><b>${g.pr.toFixed(1)}</b><span>error rate, ${this.word(g.pr)}</span></div><div><b>${g.blun}</b><span>${g.blun === 1 ? 'big mistake' : 'big mistakes'}</span></div><div><b>${g.luck >= 0 ? '+' : '−'}${Math.abs(g.luck).toFixed(1)}</b><span>${Math.abs(g.luck) < 0.15 ? 'luck, about even' : g.luck > 0 ? 'luck, in your favour' : 'luck, against you'}</span></div>`;
-      $('perf-note').textContent = 'Lower error is better. Luck is in points, judged from every roll by both sides.';
+    perf() { // the result sheet fills in as the moves are judged
+      const p = this.play, g = p.last, box = $('perf');
+      if (!box || !box.isConnected || !g || p.rev) return;
+      const left = p.todo(g);
+      if (left) { box.innerHTML = ''; $('perf-note').textContent = `Going over the game, ${plural(left, 'move')} to go`; return; }
+      const r = this.report(g);
+      $('perf-note').textContent = '';
+      if (r.you.acc === null) return;
+      const foe = p.name(1 - r.me), net = r.you.luck - r.them.luck;
+      box.innerHTML = `<div><b>${r.you.acc.toFixed(1)}</b><span>${g.mode === 'two' ? 'Player 1’s' : 'your'} accuracy</span></div>${r.them.acc === null ? '' : `<div><b>${r.them.acc.toFixed(1)}</b><span>${esc(foe)}’s accuracy</span></div>`}${g.mode === 'two' ? '' : `<div><b>${net >= 0 ? '+' : '−'}${Math.abs(net).toFixed(1)}</b><span>${Math.abs(net) < 0.15 ? 'luck, about even' : net > 0 ? 'luck, in your favour' : 'luck, against you'}</span></div>`}`;
+    },
+    report(g) { if (this.rep && this.rep.g === g) return this.rep.r; const r = Review.report(g, g.mode === 'bot' ? g.you : 0, known); this.rep = { g, r }; return r; },
+    judged(g) { // every move of a finished game has been looked at
+      if (g.mode !== 'bot') return;
+      const rec = Store.stats.games.find((x) => x.t === g.result.at), r = this.report(g), y = r.you;
+      if (!rec || rec.acc !== undefined || y.acc === null) return;
+      const luck = y.luck - r.them.luck;
+      Object.assign(rec, { acc: +y.acc.toFixed(1), n: y.n, luck: +luck.toFixed(3) });
+      Store.saveStats();
+      this.awardLate(g, { acc: y.acc, n: y.n, luck });
     },
     // ---- trophies
     tally() { const b = Store.book, n = Object.keys(b.got).length + Object.keys(b.bots).length; return n ? `${n} of ${T.LIST.length + Object.keys(EMBLEM).length} won` : 'Medals and prizes'; },
@@ -273,7 +289,9 @@
     awardLate(s, grade) { // the review has judged every move
       const more = T.reviewed(Store.book, T.factsOf(s, s.you, grade));
       Store.saveBook();
-      if (more.length && s.result.award) { s.result.award.fresh.push(...more); this.play.save(); this.showAward(); }
+      if (!more.length || !s.result.award) return;
+      s.result.award.fresh.push(...more); this.play.save();
+      if ($('won') && $('won').isConnected && this.play.m && this.play.s.result === s.result) this.showAward(); else this.toast(more);
     },
     showAward() {
       const box = $('won'), s = this.play.s, a = s.result && s.result.award;
@@ -307,18 +325,25 @@
         <div><span class="lab">Opponents</span><div class="case foe">${ls.map((x) => `<div>${medal(x.key, 84, ['plain', ...T.TIERS][won(x.key)], !won(x.key))}<b>${esc(x.name)}</b><small>${next[won(x.key)]}</small></div>`).join('')}</div><p class="dim" style="margin-top:10px">Silver wins you their checkers. Silver, gold and your rating need a match played without hints.</p></div>
         ${groups.map((g) => `<div><span class="lab">${esc(g)}</span><div class="case">${T.LIST.filter((a) => a.group === g).map((a) => { const q = T.progress(b, a); return `<div>${medal(a.key, 72, q.tier || 'plain', !q.tier)}<b>${esc(a.name)}</b><small>${esc(q.how)}</small>${q.text ? `<i class="bar" role="img" aria-label="${q.text}"><i style="width:${Math.round(q.frac * 100)}%"></i></i><small>${q.text}</small>` : ''}</div>`; }).join('')}</div></div>`).join('')}`, '<button class="btn pri fill" data-go="close">Done</button>', true);
     },
-    word(pr) { return pr < 3 ? 'world class' : pr < 6 ? 'expert' : pr < 10 ? 'strong' : pr < 16 ? 'solid club player' : pr < 26 ? 'improving' : 'learning'; },
-
     stats() {
       const g = Store.stats.games, d = Store.stats.dice, n = g.length;
-      if (!n) return this.open('Stats', '<p>Finish a game against the computer and your results appear here: wins by opponent, how accurately you play, how lucky you have been, and a record of every die rolled.</p>', '<button class="btn pri fill" data-go="bot">Play a game</button>');
-      const won = g.filter((x) => x.won).length, rated = g.filter((x) => x.pr !== undefined), last = rated.slice(-20), avg = (a) => a.reduce((t, x) => t + x.pr * x.n, 0) / Math.max(1, a.reduce((t, x) => t + x.n, 0));
-      const luck = rated.reduce((t, x) => t + x.luck, 0), top = Math.max(20, ...last.map((x) => x.pr));
+      if (!n) return this.open('Stats', '<p>Finish a game against the computer and your results appear here: wins by opponent, how accurately you play, how lucky you have been, your recent games to review, and a record of every die rolled.</p>', '<button class="btn pri fill" data-go="bot">Play a game</button>');
+      const won = g.filter((x) => x.won).length, rated = g.filter((x) => x.acc !== undefined), last = rated.slice(-20), avg = (a) => a.reduce((t, x) => t + x.acc * x.n, 0) / Math.max(1, a.reduce((t, x) => t + x.n, 0));
+      const luck = rated.reduce((t, x) => t + x.luck, 0), low = Math.min(70, Math.floor(Math.min(...last.map((x) => x.acc), 100) / 10) * 10 - 10);
       const rows = levels().map((l) => { const a = g.filter((x) => x.lvl === l.key); return a.length ? `<tr><td>${esc(l.name)}</td><td class="r">${a.length}</td><td class="r">${pct(a.filter((x) => x.won).length / a.length)}</td></tr>` : ''; }).join('');
-      this.open('Stats', `<div class="nums"><div><b>${n}</b><span>games</span></div><div><b>${pct(won / n)}</b><span>won</span></div>${last.length ? `<div><b>${avg(last).toFixed(1)}</b><span>error rate${last.length > 1 ? `, last ${last.length} games` : ''}</span></div>` : ''}<div><b>${luck >= 0 ? '+' : '−'}${Math.abs(luck).toFixed(1)}</b><span>luck, in points</span></div></div>
-        ${last.length > 2 ? `<div><span class="lab">Error rate, game by game</span><div style="display:flex;align-items:flex-end;gap:3px;height:92px" role="img" aria-label="Error rate for the last ${last.length} games">${last.map((x) => `<i style="flex:1;border-radius:3px 3px 0 0;background:var(--accent);height:${Math.max(3, (Math.min(top, x.pr) / top) * 100)}%"></i>`).join('')}</div><p class="dim" style="margin-top:6px">Oldest to newest. Shorter is better.</p></div>` : ''}
+      this.open('Stats', `<div class="nums"><div><b>${n}</b><span>${n === 1 ? 'game' : 'games'}</span></div><div><b>${pct(won / n)}</b><span>won</span></div>${last.length ? `<div><b>${avg(last).toFixed(1)}</b><span>accuracy${last.length > 1 ? `, last ${last.length} games` : ''}</span></div>` : ''}<div><b>${luck >= 0 ? '+' : '−'}${Math.abs(luck).toFixed(1)}</b><span>luck, in points</span></div></div>
+        ${this.recent()}
+        ${last.length > 2 ? `<div><span class="lab">Accuracy, game by game</span><div class="accs" role="img" aria-label="Accuracy in the last ${last.length} games, oldest first: ${last.map((x) => x.acc.toFixed(0)).join(', ')}">${last.map((x) => `<i title="${x.acc.toFixed(1)}" style="height:${Math.max(4, ((x.acc - low) / (100 - low)) * 100)}%"></i>`).join('')}</div><p class="dim" style="margin-top:6px">Oldest to newest, on a scale from ${low} to 100.</p></div>` : ''}
         <div><span class="lab">By opponent</span><table><tr><th>Opponent</th><th class="r">Games</th><th class="r">Won</th></tr>${rows}</table></div>
         ${this.diceTable(d)}`, '<button class="btn" data-go="clear-stats">Clear</button><button class="btn pri fill" data-go="close">Done</button>');
+    },
+    recent() { // the games still kept whole
+      const all = Store.games().reverse();
+      if (!all.length) return '';
+      return `<div><span class="lab">Recent games</span><div class="recent">${all.map((s) => {
+        const r = s.result, two = s.mode === 'two', w = two ? `Player ${r.winner + 1} won` : r.winner === s.you ? 'Won' : 'Lost', x = Store.stats.games.find((y) => y.t === r.at);
+        return `<button data-go="review-game" data-at="${r.at}">${two ? '' : medal(s.level, 36, 'plain')}<span><b>${w}${two ? '' : ` against ${esc(this.level(s.level).name)}`}, ${plural(r.points, 'point')}</b><small>${new Date(r.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}${s.length ? `, match to ${s.length}` : ''}${x && x.acc !== undefined ? `, accuracy ${x.acc.toFixed(1)}` : ''}</small></span><em>Review</em></button>`;
+      }).join('')}</div></div>`;
     },
     diceTable(d, a = 'You', b = 'Computer') {
       const tot = (x) => x.reduce((t, v) => t + v, 0), y = tot(d.you), t = tot(d.them), sum = (x) => x.reduce((q, v, i) => q + v * (i + 1), 0);
@@ -360,7 +385,9 @@
         close: () => this.close(), resume: () => this.resume(), bot: () => this.newMatch('bot'), two: () => this.newMatch('two'), begin: () => this.startNew(),
         learn: () => root.BG.Learn.list(this), boards: () => this.boards(), stats: () => this.stats(), trophies: () => this.trophies(), settings: () => this.settings(), menu: () => (root.BG.Learn.active ? root.BG.Learn.exit() : this.menu()), hint: () => p.hint(),
         dice: () => this.dice(), verify: () => this.verify(), rules: () => this.rules(), full: () => this.full(), resign: () => this.resign(), 'resign-yes': () => this.resign(true),
-        home: () => this.home(), next: () => this.nextGame(), review: () => { this.close(); p.review(p.s); },
+        home: () => this.home(), next: () => this.nextGame(), review: () => { const m = p.m; p.review(p.last, () => { this.enter(m); }); },
+        'review-game': () => { const g = Store.games().find((x) => x.result.at === +b.dataset.at); if (g) p.review(g, () => { this.home(); this.stats(); }); },
+        rev: () => p.rev && p.rev.action(b.dataset.a),
         'clear-stats': () => { if (b.dataset.sure) { Store.clearStats(); this.stats(); } else { b.dataset.sure = 1; b.textContent = 'Really clear?'; } },
       }[a];
       if (f) f();
@@ -392,6 +419,7 @@
         if (e.target === sheet) this.close();
       });
       sheet.addEventListener('change', (e) => { const x = e.target; if (x.dataset.s) this.setting(x.dataset.s, x.type === 'checkbox' ? x.checked : x.value); });
+      sheet.addEventListener('close', () => { if (this.play.rev && !sheet.open) this.play.rev.closed(); });
       sheet.addEventListener('submit', (e) => e.preventDefault());
       addEventListener('keydown', (e) => { if (this.screen === 'play' && !sheet.open && !(root.BG.Learn && root.BG.Learn.active)) this.play.key(e); });
       addEventListener('pagehide', () => { if (this.screen === 'play') this.play.save(); });
@@ -400,6 +428,7 @@
         known = l;
         if (!l.some((x) => x.key === S.last.level)) S.last.level = l[1].key;
         if (this.screen === 'home' && !sheet.open) this.home(); else if (this.play.m) this.play.refresh();
+        for (const g of Store.games().slice(-3)) if (this.play.todo(g)) this.play.studyRest(g); // the page was closed before these were judged
       }).catch(() => { this.broken = true; });
     },
   };

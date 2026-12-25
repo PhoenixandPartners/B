@@ -11,16 +11,17 @@
   const KIND = { 1: 'a single game', 2: 'a gammon', 3: 'a backgammon' };
   const cost = (e) => e.toFixed(2); // in points at the current stake, as backgammon players count it
   const pct = (x) => `${Math.round(x * 100)}%`;
-  const MISTAKE = 0.03, BLUNDER = 0.08;
+  const { mistake: BLUNDER, inaccuracy: MISTAKE } = root.BG.Review.LIMITS; // from these losses on: a blunder, a mistake
+  const r4 = (x) => Math.round(x * 1e4) / 1e4;
 
   class Play {
     constructor(app) {
-      this.app = app; this.run = 0; this.m = null; this.sel = null; this.busy = false; this.shown = [167, 167];
+      this.app = app; this.run = 0; this.rev = null; this.practice = null; this.going = new Map(); this.pending = new Set(); this.m = null; this.sel = null; this.busy = false; this.shown = [167, 167];
       this.view = new root.BG.Board($('board'), {
         lift: (i) => this.lift(i), tap: (i) => this.tap(i), drop: (a, b) => this.go(a, b), cancel: () => this.mark(), dice: () => this.tapDice(),
       });
       this.view.sound = this.noise = (n, v) => { Sound.play(n, v); if (S.buzz && n !== 'shake' && navigator.vibrate && this.touched) navigator.vibrate(n === 'hit' ? 18 : 7); };
-      this.view.repaint = () => { if (this.m && !this.rev) this.mark(); if (this.rev) this.showReview(); };
+      this.view.repaint = () => { if (this.rev && !this.practice) this.rev.draw(false); else if (this.m) this.mark(); };
       addEventListener('pointerdown', (e) => { this.touched = e.pointerType === 'touch'; Sound.wake(); }, { passive: true });
       $('c-main').onclick = () => this.main(); $('c-undo').onclick = () => this.undo(); $('c-alt').onclick = () => this.alt();
       $('card').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) this.cardAction(b.dataset.do, b); });
@@ -42,12 +43,12 @@
       c.classList.remove('over');
       if (this.app.el.classList.contains('tall') && c.scrollHeight > c.clientHeight + 4) c.classList.add('over'); // small phones: rise over the name plate rather than squeeze the board
     }
-    save() { if (this.m) Store.saveMatch(this.s.phase === 'over' && this.s.result.matchOver ? null : this.s); }
+    save() { if (this.m && !this.rev) Store.saveMatch(this.s.phase === 'over' && this.s.result.matchOver ? null : this.s); }
     engine(fn, ...a) { return root.BG.Engine.urgent(fn, ...a); }
 
     // ---- life cycle
     start(m) {
-      this.run++; this.m = m; this.rev = null; this.sel = null; this.busy = false; this.auto = false; this.hinted = null; this.tip = '';
+      this.run++; this.m = m; this.rev = null; this.practice = null; this.sel = null; this.busy = false; this.auto = false; this.hinted = null; this.tip = '';
       const v = this.view, s = m.s;
       v.speed = this.speed; v.sound = this.noise;
       v.viewer = this.viewerFor(s);
@@ -81,6 +82,7 @@
 
     async opening(run) {
       const s = this.s, v = this.view;
+      this.busy = true; // the dice are not in the player's hands yet
       v.clearDice();
       this.note(s.length ? (s.crawford ? 'Crawford game: no doubling' : s.games.length ? `Game ${s.gameNo}` : `First to ${s.length}`) : `Game ${s.gameNo}`);
       await this.pause(900); if (run !== this.run) return;
@@ -95,6 +97,8 @@
       await this.pause(950); if (run !== this.run) return;
       this.note('');
       v.clearDice(); await v.setDice(s.turn, s.left);
+      if (run !== this.run) return;
+      this.busy = false;
       this.advance();
     }
 
@@ -133,10 +137,11 @@
       if (m.canFinishTurn() && !S.confirm) { await this.pause(420); if (run === this.run && m.canFinishTurn()) this.done(); }
     }
     async pass(run) {
+      this.busy = true; // nothing the player does may end this turn a second time
       this.view.dimDice(this.s.turn);
       this.note(this.human(this.s.turn) && this.s.mode !== 'two' ? 'No legal move' : `${this.name(this.s.turn)} can’t move`);
       await wait(1500); if (run !== this.run) return;
-      this.note('');
+      this.note(''); this.busy = false;
       this.commit();
     }
     async perform(steps, run) {
@@ -159,7 +164,7 @@
       this.busy = false; this.commit();
     }
 
-    active() { const s = this.m && this.s; return s && !this.rev && !this.busy && s.phase === 'move' && this.human(s.turn) && !this.auto; }
+    active() { const s = this.m && this.s; return s && (!this.rev || !!this.practice) && !this.busy && s.phase === 'move' && this.human(s.turn) && !this.auto; }
     lift(i) {
       if (!this.active()) return null;
       const p = this.s.turn, from = this.view.loc(p, i);
@@ -167,7 +172,7 @@
       return { p, from, dests: from === R.OFF ? [] : this.m.destinations(from) };
     }
     tap(i) {
-      if (this.rev) return this.step(1);
+      if (this.rev && !this.practice) return;
       if (!this.active()) { if (this.busy) this.queued = i; return; }
       const p = this.s.turn, loc = this.view.loc(p, i);
       if (this.sel !== null) {
@@ -207,10 +212,10 @@
       this.view.show(this.m.board, { glide: true });
       this.view.useDice(this.s.turn, this.s.left);
       this.view.clearArrows();
-      Sound.play('tick'); this.save(); this.card(''); this.refresh();
+      Sound.play('tick'); this.save(); if (!this.rev) this.card(''); this.refresh();
     }
     tapDice() {
-      if (this.rev) return;
+      if (this.rev && !this.practice) return;
       if (this.active() && this.m.canFinishTurn()) return this.done();
       if (this.active() && this.m.swapDice()) { this.view.useDice(this.s.turn, this.s.left); Sound.play('tick'); this.mark(); }
     }
@@ -227,6 +232,7 @@
     async done() {
       if (!this.active() || !this.m.canFinishTurn()) return;
       const s = this.s, run = this.run;
+      if (this.practice) return this.practice();
       if (S.coach !== 'off' && s.steps.length && s.mode === 'bot' && this.tip !== s.board) {
         this.busy = true; this.center();
         const a = await this.judge(unpack(s.start), s.turn, s.dice, this.m.ctx(), this.m.board).catch(() => null);
@@ -314,45 +320,46 @@
     }
 
     // ---- judging moves (coach, review, statistics)
-    async judge(before, p, d, c, after, call = 'urgent') {
-      const list = await root.BG.Engine[call]('rank', before, p, d[0], d[1], c, { plies: 1, keep: 6, include: after });
+    async judge(before, p, d, c, after, call = 'urgent', plies = 1) {
+      const list = await root.BG.Engine[call]('rank', before, p, d[0], d[1], c, { plies, keep: 6, include: after });
       const k = R.key(after), me = list.find((x) => R.key(Int8Array.from(x.board)) === k) || list[0], best = list[0];
-      return { top: list.slice(0, 4).map((x) => ({ s: x.steps, q: x.eq, w: x.out[0], g: x.out[1], lg: x.out[3] })), q: me.eq, w: me.out[0], err: Math.max(0, best.eq - me.eq) };
+      return { top: list.slice(0, 4).map((x) => ({ s: x.steps, q: r4(x.eq), w: r4(x.out[0]), g: r4(x.out[1]), lg: r4(x.out[3]) })), q: r4(me.eq), w: r4(me.out[0]), g: r4(me.out[1]), err: r4(Math.max(0, best.eq - me.eq)) };
     }
-    async study(s, r) {
+    // Judge one entry of the game log, once, however many ask for it.
+    study(s, r) {
+      if (r.a || r.fail) return Promise.resolve();
+      if (!this.going.has(r)) this.going.set(r, this.examine(s, r, s.log).finally(() => { this.going.delete(r); this.judged(s); }));
+      return this.going.get(r);
+    }
+    judged(s) {
+      if (this.m && this.m.s === s) this.save();
+      for (const g of [...this.pending]) if (!this.todo(g)) { this.pending.delete(g); Store.archive(g); this.app.judged(g); }
+      this.app.perf();
+      if (this.rev && !this.rev.rep) this.rev.summary();
+    }
+    async examine(s, r, log) { // `log` is kept because the next game starts a new one
       const E = root.BG.Engine, b = unpack(r.b || s.board);
       try {
         if (r.t === 'move') {
-          const one = R.turns(b, r.p, ...r.d).length < 2, a = await this.judge(b, r.p, r.d, r.c, unpack(r.e), 'call');
+          const one = R.turns(b, r.p, ...r.d).length < 2;
+          let a = await this.judge(b, r.p, r.d, r.c, unpack(r.e), 'call');
+          if (a.err >= MISTAKE && (s.mode === 'two' || r.p === s.you)) a = await this.judge(b, r.p, r.d, r.c, unpack(r.e), 'call', 2).catch(() => a); // look deeper before calling something a mistake
           a.forced = one;
-          if (r !== s.log.find((x) => x.t === 'move')) a.luck = a.top[0].q - await E.call('rollEquity', b, r.p, r.c);
-          if (r.nc) { const q = await E.call('cube', b, r.p, r.c, { plies: 1 }); a.nc = q.double ? Math.max(0, Math.min(q.dt, q.dp) - q.nd) : 0; a.cw = q.out[0]; }
+          if (r !== log.find((x) => x.t === 'move')) a.luck = r4(a.top[0].q - await E.call('rollEquity', b, r.p, r.c));
+          if (r.nc) { const q = await E.call('cube', b, r.p, r.c, { plies: 1 }); a.nc = q.double ? r4(Math.max(0, Math.min(q.dt, q.dp) - q.nd)) : 0; a.cw = r4(q.out[0]); }
           r.a = a;
         } else if (r.t === 'double') {
           const q = await E.call('cube', b, r.p, r.c, { plies: 1 }), dbl = Math.min(q.dt, q.dp);
-          r.a = { nd: q.nd, dt: q.dt, dp: q.dp, w: q.out[0], g: q.out[1], err: Math.max(0, q.nd - dbl), take: q.take };
-          const ans = s.log[s.log.indexOf(r) + 1];
+          r.a = { nd: r4(q.nd), dt: r4(q.dt), dp: r4(q.dp), w: r4(q.out[0]), g: r4(q.out[1]), err: r4(Math.max(0, q.nd - dbl)), take: q.take };
+          const ans = log[log.indexOf(r) + 1];
           if (ans && (ans.t === 'take' || ans.t === 'drop')) this.gradeAnswer(r, ans);
-        } else if (r.t === 'take' || r.t === 'drop') { const d = s.log[s.log.indexOf(r) - 1]; if (d && d.a) this.gradeAnswer(d, r); }
-      } catch (e) { r.a = r.a || null; }
-      if (this.m && this.m.s === s) this.save();
-      if (this.onStudied) this.onStudied(s);
+        } else if (r.t === 'take' || r.t === 'drop') { const d = log[log.indexOf(r) - 1]; if (d) { await this.study({ ...s, log }, d); if (d.a) this.gradeAnswer(d, r); else r.fail = 1; } }
+      } catch (e) { if (!r.a) r.fail = 1; }
     }
-    gradeAnswer(d, r) { r.a = { err: Math.max(0, r.t === 'take' ? d.a.dt - d.a.dp : d.a.dp - d.a.dt), w: 1 - d.a.w }; }
-    // Error rate: average loss per real decision, on the usual x500 scale.
-    grade(s, p) {
-      let sum = 0, n = 0, luck = 0, theirs = 0, mist = 0, blun = 0, todo = 0;
-      for (const r of s.log) {
-        if (!['move', 'double', 'take', 'drop'].includes(r.t)) continue;
-        if (!r.a) { todo++; continue; }
-        if (r.p === p) {
-          if (r.t !== 'move' || !r.a.forced) { sum += r.a.err; n++; if (r.a.err >= BLUNDER) blun++; else if (r.a.err >= MISTAKE) mist++; }
-          if (r.a.nc) { sum += r.a.nc; n++; if (r.a.nc >= BLUNDER) blun++; else if (r.a.nc >= MISTAKE) mist++; }
-          luck += r.a.luck || 0;
-        } else theirs += r.a.luck || 0;
-      }
-      return { pr: n ? (sum / n) * 500 : null, n, sum, luck: luck - theirs, mist, blun, todo };
-    }
+    gradeAnswer(d, r) { r.a = { err: r4(Math.max(0, r.t === 'take' ? d.a.dt - d.a.dp : d.a.dp - d.a.dt)), w: r4(1 - d.a.w) }; }
+    todo(s) { return s.log.filter((r) => ['move', 'double', 'take', 'drop'].includes(r.t) && !r.a && !r.fail).length; }
+    async studyRest(s) { this.pending.add(s); for (const r of s.log) if (['move', 'double', 'take', 'drop'].includes(r.t)) await this.study(s, r); this.judged(s); }
+    review(game, back) { return new root.BG.Reviewer(this, game, back); }
 
     // ---- hints
     async hint(sure) {
@@ -406,14 +413,14 @@
       if (a === 'auto') { this.auto = !this.auto; this.refresh(); if (this.auto && !this.busy) this.advance(); return; }
       if (a === 'next-game') return this.app.nextGame();
       if (a === 'result') return this.app.result();
-      if (a.startsWith('rev-')) return this.reviewAction(a.slice(4), b);
+      if (a.startsWith('rev-') && this.rev) return this.rev.action(a.slice(4), b);
     }
 
     // ---- drawing the current state
     refresh() { this.plates(); this.center(); this.mark(); this.info(); this.app.tools(); }
     mark() {
       const v = this.view, s = this.s;
-      if (!v.g || this.rev) return;
+      if (!v.g || (this.rev && !this.practice)) return;
       v.clearMarks();
       v.hot.classList.toggle('live', this.active());
       if (this.active()) {
@@ -428,7 +435,7 @@
     }
     center() {
       const s = this.s, C = $('center'), main = $('c-main'), un = $('c-undo'), alt = $('c-alt'), who = s.phase === 'double' ? 1 - s.turn : s.turn;
-      const on = !this.busy && !this.rev && !this.auto && s.turn >= 0 && this.human(who);
+      const on = !this.busy && (!this.rev || this.practice) && !this.auto && s.turn >= 0 && this.human(who);
       const done = on && s.phase === 'move' && this.m.canFinishTurn() && s.steps.length;
       const text = !on ? '' : s.phase === 'roll' ? 'Roll' : done ? 'Done' : s.phase === 'double' ? 'Take' : '';
       main.hidden = !text; if (text) main.textContent = text;
@@ -450,8 +457,8 @@
         el.classList.toggle('on', on);
         el.setAttribute('aria-label', `${this.name(p)}: ${plural(R.pips(b, p), 'pip')} to go, ${plural(s.score[p], 'point')}${s.length ? `, needs ${need}` : ''}`);
       }
-      $('match').innerHTML = s.length ? `<b>${s.crawford ? 'Crawford game' : `Match to ${s.length}`}</b>You need ${this.m.away(v.viewer)}` : `<b>Unlimited</b>Game ${s.gameNo}`;
-      if (s.mode === 'two' && s.length) $('match').innerHTML = `<b>${s.crawford ? 'Crawford game' : `Match to ${s.length}`}</b>Game ${s.gameNo}`;
+      if (!this.rev) $('match').innerHTML = s.length ? `<b>${s.crawford ? 'Crawford game' : `Match to ${s.length}`}</b>You need ${this.m.away(v.viewer)}` : `<b>Unlimited</b>Game ${s.gameNo}`;
+      if (!this.rev && s.mode === 'two' && s.length) $('match').innerHTML = `<b>${s.crawford ? 'Crawford game' : `Match to ${s.length}`}</b>Game ${s.gameNo}`;
       const goal = [0, 1].map((p) => R.pips(b, p));
       if (now) { this.shown = goal; clearInterval(this.count); return; }
       if (goal.some((g, p) => g !== this.shown[p]) && !this.count) { // the pip count ticks down (or jumps up after a hit)
@@ -465,7 +472,7 @@
     }
     info() { // the card beside or below the board when nothing else needs it
       const s = this.s, c = $('card');
-      if (this.hinted || this.rev || c.querySelector('[data-do^=resign],[data-do^=coach],[data-do=hint-ok]')) return;
+      if (this.hinted || this.rev || this.practice || c.querySelector('[data-do^=resign],[data-do^=coach],[data-do=hint-ok]')) return;
       const l = this.lastMove, mine = s.turn >= 0 && this.human(s.phase === 'double' ? 1 - s.turn : s.turn);
       if (s.phase === 'double' && mine) return this.card(`<h3>${esc(this.verb(s.turn, 'double', 'doubles'))} to ${s.cube * 2}</h3><p>Take, and the game is worth ${s.cube * 2}. Drop, and you lose ${plural(s.cube, 'point')} now.</p>`);
       const finish = s.phase !== 'over' && s.phase !== 'opening' && s.mode === 'bot' && R.isRace(this.m.board) && R.allHome(this.m.board, 0) && R.allHome(this.m.board, 1);
@@ -487,74 +494,20 @@
         if (s.mode === 'bot') this.app.award(s);
         this.save();
       }
+      // The finished game on its own, so the next one can start while this is still being judged.
+      this.last = { ...s, score: [...s.score], games: s.games.slice() };
+      if (fresh) Store.archive(this.last);
+      this.studyRest(this.last);
       await this.pause(r.how === 'off' ? 650 : 900); if (run !== this.run) return;
       if (fresh) Sound.play(won ? 'win' : 'lose');
-      this.app.result();
-    }
-
-    // ---- review
-    review(s) {
-      this.run++; this.busy = false; this.note('');
-      const v = this.view;
-      this.rev = { s, list: s.log.filter((r) => ['move', 'double', 'take', 'drop'].includes(r.t)), i: 0 };
-      v.setCube({ offer: false }); v.clearMarks();
-      this.center(); this.app.tools();
-      const first = this.rev.list.findIndex((r) => this.bad(r));
-      this.rev.i = Math.max(0, first);
-      this.showReview();
-    }
-    bad(r) { const a = r.a, e = a && this.human(r.p) ? Math.max(a.err || 0, a.nc || 0) : 0; return e >= BLUNDER ? 2 : e >= MISTAKE ? 1 : 0; }
-    step(d) { const v = this.rev; const i = v.i + d; if (i < 0 || i >= v.list.length) return; v.i = i; Sound.play('tick'); this.showReview(); }
-    showReview() {
-      const { s, list, i } = this.rev, r = list[i], v = this.view, a = r.a, move = r.t === 'move';
-      const src = move ? r : r.t === 'double' ? r : list[i - 1] || r;
-      const b = this.rev.board = unpack(src.b);
-      v.clearArrows(); v.clearMarks(); v.clearDice();
-      v.show(b, { glide: true });
-      this.plates(true);
-      v.setCube({ show: s.cubeOn && s.length !== 1, value: r.t === 'move' ? src.c.cube : src.c.cube * 2, owner: r.t === 'move' ? src.c.owner : -1, offer: r.t !== 'move' });
-      let body = '';
-      if (move) {
-        v.setDice(r.p, R.diceList(...r.d));
-        const best = a && a.top[0], off = a && a.err >= 0.005;
-        if (r.steps.length) v.arrows(r.p, b, r.steps, off ? 'yours' : 'best');
-        if (off) v.arrows(r.p, b, best.s, 'best');
-        body = `<p>${esc(this.verb(r.p, 'rolled', 'rolled'))} ${r.d.join('-')}: <b class="${off && a.err >= MISTAKE ? 'bad' : ''}">${esc(R.notation(r.steps))}</b>${off ? ` <span class="${a.err >= MISTAKE ? 'bad' : 'dim'}">−${cost(a.err)}</span>` : a && !a.forced ? ' <span class="good">best</span>' : ''}</p>`;
-        if (off) body += `<p>Better: <b class="good">${esc(R.notation(best.s))}</b></p>`;
-        if (a) body += `<p class="dim">${pct(a.w)} to win${a.luck > 0.25 ? '. A lucky roll' : a.luck < -0.25 ? '. An unlucky roll' : ''}</p>`;
-        if (a && a.nc >= MISTAKE) body += `<p class="bad">Should have doubled first: −${cost(a.nc)}</p>`;
-      } else {
-        body = `<p><b>${esc(r.t === 'double' ? this.verb(r.p, 'double', 'doubles') : r.t === 'take' ? this.verb(r.p, 'take', 'takes') : this.verb(r.p, 'drop', 'drops'))}</b>${a ? (a.err >= 0.005 ? ` <span class="bad">−${cost(a.err)}</span>` : ' <span class="good">correct</span>') : ''}</p>${a ? `<p class="dim">${pct(a.w)} to win</p>` : ''}`;
-      }
-      const any = list.some((x) => this.bad(x)), n = list.length;
-      const arrow = (d) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-      this.card(`<div class="hd"><h3>Move ${i + 1} of ${n}</h3><button class="btn slim" data-do="rev-exit">Close</button></div><div class="track" role="group" aria-label="All moves">${list.map((x, k) => (n > 70 && !this.bad(x) && k !== i && k % 2 ? '' : `<button data-do="rev-go" data-k="${k}" class="m${this.bad(x)}${k === i ? ' now' : ''}" tabindex="-1" aria-label="Move ${k + 1}"></button>`)).join('')}</div><div class="rev">${body}</div><div class="nav"><button class="btn slim" data-do="rev-back" aria-label="Previous move" ${i ? '' : 'disabled'}>${arrow('M15 5l-7 7 7 7')}</button><button class="btn slim" data-do="rev-on" aria-label="Next move" ${i < n - 1 ? '' : 'disabled'}>${arrow('M9 5l7 7-7 7')}</button>${any ? '<button class="btn slim pri" data-do="rev-bad">Next mistake</button>' : ''}</div>`);
-      this.say(`Move ${i + 1}`);
-    }
-    reviewAction(a, b) {
-      const v = this.rev;
-      if (!v) return;
-      if (a === 'go') { v.i = +b.dataset.k; return this.showReview(); }
-      if (a === 'back') return this.step(-1);
-      if (a === 'on') return this.step(1);
-      if (a === 'bad') { const n = v.list.length; for (let k = 1; k <= n; k++) { const j = (v.i + k) % n; if (this.bad(v.list[j])) { v.i = j; break; } } return this.showReview(); }
-      if (a === 'exit') this.endReview();
-    }
-    endReview() {
-      this.rev = null; const v = this.view;
-      v.clearArrows(); v.clearMarks(); v.clearDice();
-      v.show(this.m.board, { glide: true }); v.setCube({ value: this.s.cube, owner: this.s.owner, offer: false });
-      this.shown = [0, 1].map((p) => R.pips(this.m.board, p));
-      this.refresh();
-      this.card('<div class="row" style="margin:0"><button class="btn slim pri" data-do="result">See result</button></div>');
       this.app.result();
     }
 
     key(e) {
       if (!this.m || e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (this.rev) { if (k === 'arrowright') this.step(1); else if (k === 'arrowleft') this.step(-1); else if (k === 'escape') this.endReview(); else return; return e.preventDefault(); }
-      const onButton = e.target.closest && e.target.closest('button');
+      if (this.rev && !this.practice) { if (this.rev.key(k, e)) e.preventDefault(); return; }
+      const b = e.target.closest && e.target.closest('button'), onButton = b && !(b.parentElement === this.view.hot && !$('c-main').hidden); // a point tapped earlier must not swallow Roll and Done
       if ((k === ' ' || k === 'enter') && !onButton) { if (!$('c-main').hidden) this.main(); }
       else if (k === 'u' || k === 'backspace') this.undo();
       else if (k === 'h') this.hint();
@@ -566,5 +519,5 @@
     }
   }
   root.BG.Play = Play;
-  root.BG.util = { $, esc, plural, pct, cost, wait, KIND, MISTAKE, BLUNDER };
+  root.BG.util = { $, esc, plural, pct, cost, wait, KIND };
 })(self);

@@ -44,8 +44,25 @@ async function play(base, w, h, touch) {
     await page.waitForTimeout(20);
   }
   if (games < GAMES && !errors.length) errors.push('ran out of time');
+  if (!errors.length) errors.push(...await review(page));
   await browser.close();
   return { size: `${w}x${h}`, games, moves, errors };
+}
+
+// Opens the review of the game just played, steps to its end, and goes back.
+async function review(page) {
+  const bad = [];
+  await page.click('[data-go=review]');
+  await page.waitForSelector('.rv-table', { timeout: 60000 });
+  await page.click('[data-a=start]');
+  const n = await page.evaluate(() => BG.App.play.rev.rep.events.length);
+  for (let i = 1; i < n; i++) await page.click('[data-do=rev-next]');
+  await page.waitForTimeout(200);
+  const at = await page.evaluate(() => { const v = BG.App.play.rev, p = BG.App.play; return { at: v.at, words: document.getElementById('rv-say').innerText, same: [0, 1].every((q) => p.view.stacks[q].slice(0, 25).every((s, i) => s.length === v.board[q * 25 + i])) }; });
+  if (at.at !== n - 1 || !at.words || !at.same) bad.push(`review ended wrongly: ${JSON.stringify(at)}`);
+  await page.click('#tools [data-a=exit]');
+  await page.waitForSelector('[data-go=next]', { timeout: 5000 }).catch(() => bad.push('leaving the review did not return to the result'));
+  return bad;
 }
 
 const server = http.createServer((q, r) => fs.readFile(path.join(ROOT, q.url === '/' ? 'index.html' : decodeURIComponent(q.url.split('?')[0])), (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': TYPES[path.extname(q.url)] || 'text/html' }); r.end(d); }));

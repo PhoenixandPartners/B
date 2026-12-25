@@ -89,7 +89,7 @@
           good: 'Two checkers met on point 5. They protect each other, and now dark cannot land there.',
         },
         {
-          pos: [{ 24: 1, 13: 3, 8: 4, 6: 4, 5: 3 }, { 7: 2, 6: 3, 5: 3, 4: 3, 3: 2, 2: 2 }], say: 'Dark has six points in a row, right in front of your checker on 24. Which roll gets it out?',
+          pos: [{ 24: 1, 13: 3, 8: 4, 6: 4, 5: 3 }, { 7: 2, 6: 3, 5: 3, 4: 3, 3: 2, 2: 2 }], say: 'Dark has a wall of six points ahead of your checker on 24. Which roll gets it out?',
           ask: [{ t: '6 and 5', say: 'Both landing spots are held. A checker has to touch down after each die, and here it cannot.' }, { t: 'Double 6', say: 'Even the first 6 lands on a point dark holds, so it cannot start.' }, { t: 'No roll', ok: true }],
           good: 'A wall of six cannot be passed. Even four in a row is hard to escape, so try to build one in front of dark.',
         },
@@ -306,6 +306,7 @@
 .lessons svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .lessons small { display: block; font-weight: 500; font-size: 13.5px; color: var(--dim); }
 .tall.lesson #card { height: var(--text); }
+.lesson ~ #toast { pointer-events: none; }
 .lhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; line-height: 1.2; }
 .wide .lhead b { display: none; }
 .lhead span { display: flex; gap: 5px; }
@@ -591,7 +592,7 @@
     key(e) {
       if (!this.active || e.ctrlKey || e.metaKey || e.altKey || $('sheet').open) return;
       const k = e.key.toLowerCase(), a = this.active;
-      if (k === ' ' || k === 'enter') { if ((e.target.closest && e.target.closest('button')) || $('c-main').hidden) return; this.main(); }
+      if (k === ' ' || k === 'enter') { const b = e.target.closest && e.target.closest('button'); if ((b && !b.closest('.hot')) || $('c-main').hidden) return; this.main(); } // a point keeps the focus after a click
       else if (k === 'u' || k === 'backspace') this.undo();
       else if (k === 's') this.tapDice();
       else if (k === 'escape' && a.sel !== null) { a.sel = null; this.marks(); }
@@ -644,7 +645,7 @@
     },
     marks() {
       const a = this.active, v = this.view;
-      if (!v.g || !a) return;
+      if (!v.g || !a || !a.phase) return;
       const s = this.s;
       v.clearMarks(); v.clearArrows();
       v.hot.classList.toggle('live', this.live() || a.phase === 'pick');

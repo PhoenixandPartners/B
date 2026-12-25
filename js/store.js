@@ -32,6 +32,14 @@
     set(k, v) { settings[k] = v; put('settings', settings); touch('progress'); },
     saveMatch(s) { put('match', s); match = s; touch('match'); },
     loadMatch() { const s = get('match'); return s && s.v === 1 && s.phase ? s : null; },
+    // The last twenty finished games, kept whole so they can be reviewed later.
+    archive(s) {
+      const all = get('games') || [], at = s.result.at, k = all.findIndex((x) => x.result.at === at);
+      if (k >= 0) all[k] = s; else all.push(s);
+      while (all.length > 20) all.shift();
+      while (all.length && !put('games', all)) all.shift(); // storage full: let the oldest go
+    },
+    games() { return get('games') || []; },
     // One finished game against the computer. `perf` arrives later, when the review is done.
     addGame(g, rolls, you) {
       stats.games.push(g);

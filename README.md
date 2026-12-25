@@ -5,7 +5,7 @@ dependencies, no accounts, no ads.
 
 ```
 npm run serve     # http://localhost:8080
-npm test          # rules, dice, matches, engine, lessons, trophies
+npm test          # rules, dice, matches, engine, lessons, trophies, review
 npm run test:browser   # plays whole games through the real page (needs Playwright)
 ```
 
@@ -22,8 +22,8 @@ Opening `index.html` straight from disk also works.
 - **Dice you can check.** See below.
 - **Tap or drag**, any legal order, one checker with both dice in one go, undo
   one step at a time, confirm at the end of the turn.
-- **Hints, a coach, and a review** of every move afterwards, with your error
-  rate and how lucky you were.
+- **Hints and a coach** who speaks up before a serious mistake, if you want one.
+- **A full game review.** See below.
 - **Trophies**: a medal for each opponent, achievements, a rating, and prizes to
   play with.
 - **Eight short lessons** on the real board, from which way to move to when to
@@ -31,6 +31,25 @@ Opening `index.html` straight from disk also works.
 - **Boards and checkers** chosen separately, including a high-contrast board.
 - A match is saved after every action and picks up exactly where it stopped.
 - Works with keyboard and screen readers, and respects reduced motion.
+
+## The game review
+
+After a game, or later from Stats, the review goes over every move by both sides:
+
+- An accuracy score each, the strength that play corresponds to, accuracy by stage
+  of the game, how lucky each side was, and a graph of your winning chances.
+- Every move gets a class, from *brilliant* (right, and bold: it takes a real risk
+  that the safer moves were clearly worse than) through *best*, *good*,
+  *inaccuracy* and *mistake* to *blunder*, plus *missed chance* for a hit passed up
+  in a move that cost dearly. Doubles, takes and drops are judged too.
+- Step through the game on the board, with a comment on each move. The comments
+  are built from things counted in the position: how many of the 36 rolls hit, which
+  points were made or broken, how long the wall is.
+- See the best move played out, or try your own mistakes again.
+
+The scale is points lost against the best move at the current stake: under 0.02 is
+fine, 0.04 a mistake, 0.08 a blunder. Accuracy is the average of
+`100 × e^(−7.5 × loss)` over the moves that were not forced.
 
 ## The dice
 
@@ -82,7 +101,7 @@ The network estimates the chances of winning, winning a gammon and so on. On top
 of it sit a search over the coming rolls and cube decisions that take the match
 score into account. It runs on your device, in a background worker.
 
-Error rate, luck and the hints are this engine's opinion. It is strong, but it is
+Accuracy, luck and the hints are this engine's opinion. It is strong, but it is
 not an oracle.
 
 ## Layout
@@ -96,7 +115,8 @@ not an oracle.
 | `js/engine.js`, `js/worker.js` | Runs the engine off the main thread |
 | `js/geo.js`, `js/art.js` | Where everything sits, and painting it |
 | `js/board.js` | The board on screen: checkers, dice, cube, touch, keyboard |
-| `js/play.js` | Runs a match: turns, undo, hints, coach, review |
+| `js/play.js` | Runs a match: turns, undo, hints, coach |
+| `js/review.js`, `js/reviewer.js` | The game review: judgement and words, then the screens |
 | `js/learn.js`, `js/trophies.js`, `js/store.js`, `js/sound.js` | Lessons, trophies, saving, sound |
 | `js/app.js`, `app.css` | Screens around the board |
 | `training/` | How the network was made and measured |
