@@ -1,8 +1,8 @@
 {
   "name": "backgammon",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "A mobile-friendly backgammon game with a full rules engine, match play with a doubling cube and the Crawford rule, and tiered AI opponents.",
+  "description": "Backgammon for phone, tablet and desktop: neural-network opponents, honest dice, matches with the doubling cube, hints, review, lessons and beautiful boards.",
   "scripts": {
     "test": "node --test test/*.test.js",
     "serve": "node server.js"

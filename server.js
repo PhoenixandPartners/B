@@ -12,6 +12,8 @@ const TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
 };
 
 http
@@ -19,7 +21,7 @@ http
     let filePath = decodeURIComponent(req.url.split('?')[0]);
     if (filePath === '/') filePath = '/index.html';
     const resolved = path.normalize(path.join(ROOT, filePath));
-    if (!resolved.startsWith(ROOT)) {
+    if (!resolved.startsWith(ROOT + path.sep)) {
       res.writeHead(403);
       res.end('Forbidden');
       return;

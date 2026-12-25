@@ -1,328 +1,196 @@
-// Core backgammon rules engine: board representation, legal move generation,
-// and move application. No UI or randomness lives here so it can be unit
-// tested in isolation.
+// Backgammon rules. Pure functions, no randomness, no UI.
 //
-// Board representation
-// ---------------------
-// points[0..23]  -> index i represents "point i+1" on the physical board.
-//                   Positive count = White checkers, negative = Black.
-// bar.white/black -> checkers on the bar, waiting to re-enter.
-// off.white/black -> checkers already borne off.
-//
-// White moves from point 24 (index 23) down to point 1 (index 0) and off.
-// Black moves from point 1 (index 0) up to point 24 (index 23) and off.
-// This mirrors the standard convention where each player's checkers travel
-// from their opponent's home board into their own.
-(function (global) {
-  const WHITE = 'white';
-  const BLACK = 'black';
+// A position is an Int8Array(50). Player p's checkers live at p*25 + i, where
+// i = 0..23 are that player's own points 1..24 (point 1 is the last before
+// home) and i = 24 is the bar. Both players count from their own side, so the
+// same code serves both. Checkers borne off are whatever is missing from 15.
+(function (root) {
+  const BAR = 24, OFF = -1;
+  const START = [0, 0, 0, 0, 0, 5, 0, 3, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0];
 
-  function otherPlayer(player) {
-    return player === WHITE ? BLACK : WHITE;
+  const startBoard = () => Int8Array.from([...START, ...START]);
+  const clone = (b) => b.slice();
+  const count = (b, p) => { let n = 0; for (let i = 0; i < 25; i++) n += b[p * 25 + i]; return n; };
+  const offCount = (b, p) => 15 - count(b, p);
+  const pips = (b, p) => { let n = 0; for (let i = 0; i < 25; i++) n += b[p * 25 + i] * (i + 1); return n; };
+  const back = (b, p) => { for (let i = 24; i >= 0; i--) if (b[p * 25 + i]) return i; return -1; };
+  // True once the two sides can no longer block or hit each other.
+  const isRace = (b) => back(b, 0) + back(b, 1) < 23;
+  const allHome = (b, p) => back(b, p) < 6;
+  const diceList = (d1, d2) => (d1 === d2 ? [d1, d1, d1, d1] : [d1, d2]);
+
+  // Where a checker on `from` lands with `die`, or null if that is illegal.
+  function target(b, p, from, die) {
+    const me = p * 25, op = (1 - p) * 25;
+    if (!b[me + from] || (from !== BAR && b[me + BAR])) return null;
+    const to = from - die;
+    if (to >= 0) return b[op + 23 - to] >= 2 ? null : to;
+    if (back(b, p) >= 6) return null;
+    if (to < -1) for (let i = from + 1; i < 6; i++) if (b[me + i]) return null;
+    return OFF;
   }
 
-  function createInitialBoard() {
-    const points = new Array(24).fill(0);
-    // White: 2 on point24(idx23), 5 on point13(idx12), 3 on point8(idx7), 5 on point6(idx5)
-    points[23] = 2;
-    points[12] = 5;
-    points[7] = 3;
-    points[5] = 5;
-    // Black: 2 on point1(idx0), 5 on point12(idx11), 3 on point17(idx16), 5 on point19(idx18)
-    points[0] = -2;
-    points[11] = -5;
-    points[16] = -3;
-    points[18] = -5;
-    return {
-      points,
-      bar: { white: 0, black: 0 },
-      off: { white: 0, black: 0 },
-    };
-  }
-
-  function cloneBoard(board) {
-    return {
-      points: board.points.slice(),
-      bar: { white: board.bar.white, black: board.bar.black },
-      off: { white: board.off.white, black: board.off.black },
-    };
-  }
-
-  function boardSignature(board) {
-    return board.points.join(',') + '|' + board.bar.white + ',' + board.bar.black + '|' + board.off.white + ',' + board.off.black;
-  }
-
-  function direction(player) {
-    return player === WHITE ? -1 : 1;
-  }
-
-  function homeRange(player) {
-    return player === WHITE ? [0, 5] : [18, 23];
-  }
-
-  // Pip distance from a point index to bearing off, for a given player.
-  function exactDieFor(player, idx) {
-    return player === WHITE ? idx + 1 : 24 - idx;
-  }
-
-  function isBlocked(board, idx, byPlayer) {
-    const count = board.points[idx];
-    if (byPlayer === WHITE) return count >= 2;
-    return count <= -2;
-  }
-
-  function isAllHome(player, board) {
-    if (board.bar[player] > 0) return false;
-    if (player === WHITE) {
-      for (let idx = 6; idx < 24; idx++) {
-        if (board.points[idx] > 0) return false;
-      }
-    } else {
-      for (let idx = 0; idx < 18; idx++) {
-        if (board.points[idx] < 0) return false;
-      }
-    }
+  // Apply one checker move in place. Returns true if it hit a blot.
+  function applyTo(b, p, from, to) {
+    const me = p * 25, op = (1 - p) * 25;
+    b[me + from]--;
+    if (to === OFF) return false;
+    b[me + to]++;
+    const o = op + 23 - to;
+    if (b[o] !== 1) return false;
+    b[o] = 0;
+    b[op + BAR]++;
     return true;
   }
 
-  function farthestFromOffIdx(player, board) {
-    if (player === WHITE) {
-      for (let idx = 5; idx >= 0; idx--) {
-        if (board.points[idx] > 0) return idx;
-      }
-    } else {
-      for (let idx = 18; idx <= 23; idx++) {
-        if (board.points[idx] < 0) return idx;
-      }
-    }
-    return null;
-  }
-
-  function pipCount(player, board) {
-    let total = board.bar[player] * 25;
-    if (player === WHITE) {
-      for (let idx = 0; idx < 24; idx++) {
-        if (board.points[idx] > 0) total += board.points[idx] * (idx + 1);
-      }
-    } else {
-      for (let idx = 0; idx < 24; idx++) {
-        if (board.points[idx] < 0) total += -board.points[idx] * (24 - idx);
+  // The most dice that can be played from here, with `dice` left in any order.
+  function maxPlayable(b, p, dice, cap = dice.length) {
+    if (!dice.length || !cap) return 0;
+    let best = 0;
+    for (let k = 0; k < dice.length; k++) {
+      if (dice.indexOf(dice[k]) !== k) continue;
+      const rest = dice.slice(0, k).concat(dice.slice(k + 1));
+      for (let f = 24; f >= 0; f--) {
+        const to = target(b, p, f, dice[k]);
+        if (to === null) continue;
+        const c = clone(b);
+        applyTo(c, p, f, to);
+        best = Math.max(best, 1 + maxPlayable(c, p, rest, cap - 1));
+        if (best === cap) return best;
       }
     }
-    return total;
+    return best;
   }
 
-  function hasWon(player, board) {
-    return board.off[player] === 15;
-  }
-
-  // A loss is a "gammon" if the loser has borne off no checkers, and a
-  // "backgammon" if additionally the loser still has a checker on the bar
-  // or in the winner's home board.
-  function resultMultiplier(winner, board) {
-    const loser = otherPlayer(winner);
-    if (board.off[loser] > 0) return 1;
-    if (board.bar[loser] > 0) return 3;
-    const [homeStart, homeEnd] = homeRange(winner);
-    for (let idx = homeStart; idx <= homeEnd; idx++) {
-      const count = board.points[idx];
-      if (winner === WHITE ? count < 0 : count > 0) return 3;
+  // Every single-checker move the rules allow next, in any order the player
+  // likes. The rules: use as many dice as possible, and if only one of two
+  // different dice can be used, it must be the higher one if that is playable.
+  function legalSteps(b, p, dice) {
+    const most = maxPlayable(b, p, dice);
+    if (!most) return [];
+    let out = [];
+    for (let k = 0; k < dice.length; k++) {
+      if (dice.indexOf(dice[k]) !== k) continue;
+      const die = dice[k], rest = dice.slice(0, k).concat(dice.slice(k + 1));
+      for (let from = 24; from >= 0; from--) {
+        const to = target(b, p, from, die);
+        if (to === null) continue;
+        const c = clone(b), hit = applyTo(c, p, from, to);
+        if (1 + maxPlayable(c, p, rest) === most) out.push({ from, to, die, hit });
+      }
     }
+    if (most === 1 && dice.length === 2 && dice[0] !== dice[1]) {
+      const hi = Math.max(dice[0], dice[1]);
+      if (out.some((m) => m.die === hi)) out = out.filter((m) => m.die === hi);
+    }
+    return out;
+  }
+
+  function without(dice, die) {
+    const k = dice.indexOf(die);
+    return dice.slice(0, k).concat(dice.slice(k + 1));
+  }
+
+  // Everywhere the checker on `from` can go this turn, including by using
+  // several dice in one go. Returns [{to, steps:[...]}]. When two routes reach
+  // the same point, the one that plays the dice in the order shown wins.
+  function destinations(b, p, dice, from) {
+    const found = new Map();
+    (function walk(board, left, at, steps) {
+      const next = legalSteps(board, p, left).filter((m) => m.from === at);
+      next.sort((x, y) => left.indexOf(x.die) - left.indexOf(y.die));
+      for (const m of next) {
+        const path = steps.concat(m), old = found.get(m.to);
+        if (!old || path.length < old.length) found.set(m.to, path);
+        if (m.to === OFF) continue;
+        const c = clone(board);
+        applyTo(c, p, m.from, m.to);
+        walk(c, without(left, m.die), m.to, path);
+      }
+    })(b, dice, from, []);
+    return [...found].map(([to, steps]) => ({ to, steps }));
+  }
+
+  const key = (b) => String.fromCharCode.apply(null, b);
+
+  // All distinct positions a complete turn can end in: [{board, steps}].
+  // If nothing can move, that is one entry with no steps.
+  function turns(b, p, d1, d2) {
+    const out = [], seen = new Map();
+    let most = 0;
+    const add = (board, steps) => {
+      if (steps.length < most) return;
+      if (steps.length > most) { most = steps.length; out.length = 0; seen.clear(); }
+      const k = key(board);
+      if (seen.has(k)) return;
+      seen.set(k, 1);
+      out.push({ board, steps });
+    };
+    if (d1 === d2) {
+      (function rec(board, start, steps) {
+        let any = false;
+        if (steps.length < 4) {
+          for (let f = board[p * 25 + BAR] ? BAR : start; f >= 0; f--) {
+            const to = target(board, p, f, d1);
+            if (to === null) continue;
+            any = true;
+            const c = clone(board), hit = applyTo(c, p, f, to);
+            rec(c, f, steps.concat({ from: f, to, die: d1, hit }));
+          }
+        }
+        if (!any) add(board, steps);
+      })(b, 24, []);
+      return out;
+    }
+    const hi = Math.max(d1, d2), lo = Math.min(d1, d2);
+    for (const [x, y] of [[hi, lo], [lo, hi]]) {
+      for (let f = 24; f >= 0; f--) {
+        const to = target(b, p, f, x);
+        if (to === null) continue;
+        const c = clone(b), s1 = { from: f, to, die: x, hit: applyTo(c, p, f, to) };
+        let any = false;
+        for (let g = 24; g >= 0; g--) {
+          const t2 = target(c, p, g, y);
+          if (t2 === null) continue;
+          any = true;
+          const e = clone(c), hit = applyTo(e, p, g, t2);
+          add(e, [s1, { from: g, to: t2, die: y, hit }]);
+        }
+        if (!any) add(c, [s1]);
+      }
+    }
+    if (!out.length) return [{ board: clone(b), steps: [] }];
+    if (most === 1 && out.some((t) => t.steps[0].die === hi)) return out.filter((t) => t.steps[0].die === hi);
+    return out;
+  }
+
+  // 0 while the game is on; otherwise 1 single, 2 gammon, 3 backgammon.
+  function wonBy(b, p) {
+    if (count(b, p)) return 0;
+    const o = 1 - p;
+    if (count(b, o) < 15) return 1;
+    for (let i = 18; i <= BAR; i++) if (b[o * 25 + i]) return 3;
     return 2;
   }
 
-  // Generate the atomic moves available for a single die value from the
-  // current board state (does not consider other dice in the turn).
-  function generateAtomicMoves(board, player, die) {
-    const moves = [];
-    const opp = otherPlayer(player);
-    const dir = direction(player);
-
-    if (board.bar[player] > 0) {
-      const entryIdx = player === WHITE ? 24 - die : die - 1;
-      if (!isBlocked(board, entryIdx, opp)) {
-        moves.push({ from: 'bar', to: entryIdx, die });
-      }
-      return moves;
+  // Standard notation: 24/18*, bar/22, 6/off, 13/11(2), merging one checker's hops.
+  function notation(steps) {
+    if (!steps.length) return 'no move';
+    const legs = [];
+    for (const s of steps) {
+      const prev = legs.find((l) => l.to === s.from && !l.hit && s.from !== BAR);
+      if (prev) { prev.to = s.to; prev.hit = s.hit; } else legs.push({ from: s.from, to: s.to, hit: s.hit });
     }
-
-    const canBearOff = isAllHome(player, board);
-    const farIdx = canBearOff ? farthestFromOffIdx(player, board) : null;
-
-    for (let idx = 0; idx < 24; idx++) {
-      const count = board.points[idx];
-      const hasChecker = player === WHITE ? count > 0 : count < 0;
-      if (!hasChecker) continue;
-
-      const target = idx + dir * die;
-      if (target >= 0 && target <= 23) {
-        if (!isBlocked(board, target, opp)) {
-          moves.push({ from: idx, to: target, die });
-        }
-      } else if (canBearOff) {
-        const exact = exactDieFor(player, idx);
-        if (exact === die) {
-          moves.push({ from: idx, to: 'off', die });
-        } else if (die > exact && idx === farIdx) {
-          moves.push({ from: idx, to: 'off', die });
-        }
-      }
+    legs.sort((x, y) => y.from - x.from || y.to - x.to);
+    const name = (i) => (i === BAR ? 'bar' : i === OFF ? 'off' : i + 1), out = [];
+    for (const l of legs) {
+      const t = `${name(l.from)}/${name(l.to)}`, last = out[out.length - 1];
+      if (last && last.t === t) { last.n++; last.hit = last.hit || l.hit; } else out.push({ t, n: 1, hit: l.hit });
     }
-    return moves;
+    return out.map((o) => o.t + (o.hit ? '*' : '') + (o.n > 1 ? `(${o.n})` : '')).join(' ');
   }
 
-  function applyMove(board, player, move) {
-    const b = cloneBoard(board);
-    const opp = otherPlayer(player);
-
-    if (move.from === 'bar') {
-      b.bar[player] -= 1;
-    } else if (player === WHITE) {
-      b.points[move.from] -= 1;
-    } else {
-      b.points[move.from] += 1;
-    }
-
-    if (move.to === 'off') {
-      b.off[player] += 1;
-    } else {
-      const destCount = b.points[move.to];
-      const isHit = player === WHITE ? destCount === -1 : destCount === 1;
-      if (isHit) {
-        b.bar[opp] += 1;
-        b.points[move.to] = 0;
-      }
-      b.points[move.to] += player === WHITE ? 1 : -1;
-    }
-    return b;
-  }
-
-  // Enumerate every legal *complete turn* for the given dice roll, obeying
-  // the official rule that a player must use as many dice as legally
-  // possible, and if only one of two different dice can be played, must
-  // play the higher one if that is one of the legal options.
-  //
-  // `diceValues` is either [d1, d2] (d1 !== d2) or [d, d, d, d] for doubles.
-  // Returns a de-duplicated array of { moves, board } where `moves` is one
-  // example ordered list of atomic moves achieving that resulting `board`.
-  function generateTurns(board, player, diceValues) {
-    const isDouble = diceValues.length === 4;
-    const orderings = isDouble
-      ? [diceValues]
-      : diceValues[0] === diceValues[1]
-        ? [diceValues]
-        : [[diceValues[0], diceValues[1]], [diceValues[1], diceValues[0]]];
-
-    const leaves = [];
-
-    function dfs(currentBoard, order, index, movesSoFar) {
-      if (index === order.length) {
-        leaves.push({ moves: movesSoFar.slice(), board: currentBoard });
-        return;
-      }
-      const die = order[index];
-      const atomicMoves = generateAtomicMoves(currentBoard, player, die);
-      if (atomicMoves.length === 0) {
-        leaves.push({ moves: movesSoFar.slice(), board: currentBoard });
-        return;
-      }
-      for (const move of atomicMoves) {
-        const nextBoard = applyMove(currentBoard, player, move);
-        movesSoFar.push(move);
-        dfs(nextBoard, order, index + 1, movesSoFar);
-        movesSoFar.pop();
-      }
-    }
-
-    for (const order of orderings) {
-      dfs(board, order, 0, []);
-    }
-
-    let maxUsed = 0;
-    for (const leaf of leaves) maxUsed = Math.max(maxUsed, leaf.moves.length);
-    let candidates = leaves.filter((leaf) => leaf.moves.length === maxUsed);
-
-    // Official rule: if a player can play only one number, and playing
-    // either of the (different) two dice individually is possible but not
-    // both, the higher number must be played.
-    if (maxUsed === 1 && !isDouble && diceValues[0] !== diceValues[1]) {
-      const higher = Math.max(diceValues[0], diceValues[1]);
-      const canPlayHigher = candidates.some((leaf) => leaf.moves[0].die === higher);
-      if (canPlayHigher) {
-        candidates = candidates.filter((leaf) => leaf.moves[0].die === higher);
-      }
-    }
-
-    const seen = new Map();
-    for (const leaf of candidates) {
-      const sig = boardSignature(leaf.board);
-      if (!seen.has(sig)) seen.set(sig, leaf);
-    }
-    return Array.from(seen.values());
-  }
-
-  // Given the set of maximal turn sequences from generateTurns (or a
-  // filtered subset from a previous step), return the distinct legal next
-  // atomic moves at position `stepIndex` in the sequence.
-  function nextStepOptions(sequences, stepIndex) {
-    const seen = new Map();
-    for (const seq of sequences) {
-      if (seq.moves.length > stepIndex) {
-        const mv = seq.moves[stepIndex];
-        const key = mv.from + '>' + mv.to + '#' + mv.die;
-        if (!seen.has(key)) seen.set(key, mv);
-      }
-    }
-    return Array.from(seen.values());
-  }
-
-  function sequencesMatchingMove(sequences, stepIndex, move) {
-    return sequences.filter((seq) => {
-      if (seq.moves.length <= stepIndex) return false;
-      const mv = seq.moves[stepIndex];
-      return mv.from === move.from && mv.to === move.to && mv.die === move.die;
-    });
-  }
-
-  function initialRoll(rollFn) {
-    // Official opening rule: each player rolls one die; the higher goes
-    // first and plays both numbers rolled; ties are re-rolled.
-    let white, black;
-    do {
-      white = rollFn();
-      black = rollFn();
-    } while (white === black);
-    return { white, black, starter: white > black ? WHITE : BLACK };
-  }
-
-  const api = {
-    WHITE,
-    BLACK,
-    otherPlayer,
-    createInitialBoard,
-    cloneBoard,
-    boardSignature,
-    direction,
-    homeRange,
-    exactDieFor,
-    isBlocked,
-    isAllHome,
-    farthestFromOffIdx,
-    pipCount,
-    hasWon,
-    resultMultiplier,
-    generateAtomicMoves,
-    applyMove,
-    generateTurns,
-    nextStepOptions,
-    sequencesMatchingMove,
-    initialRoll,
-  };
-
-  if (typeof module !== 'undefined' && module.exports) {
-    module.exports = api;
-  } else {
-    global.Backgammon = global.Backgammon || {};
-    global.Backgammon.Rules = api;
-  }
-})(typeof window !== 'undefined' ? window : typeof global !== 'undefined' ? global : this);
+  const api = { BAR, OFF, startBoard, clone, count, offCount, pips, back, isRace, allHome, diceList, target, applyTo, maxPlayable, legalSteps, without, destinations, turns, wonBy, notation, key };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else (root.BG = root.BG || {}).Rules = api;
+})(typeof self !== 'undefined' ? self : globalThis);

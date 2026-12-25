@@ -1,0 +1,339 @@
+// The screens around the board: home, new match, boards, settings, statistics,
+// dice record, rules, results. Also sizes the board to the window.
+(function (root) {
+  const { Rules: R, Match, Store, Sound, Play, Dice, Art, Engine } = root.BG;
+  const { $, esc, plural, pct, wait, KIND } = root.BG.util;
+  const S = Store.settings, app = $('app'), sheet = $('sheet');
+
+  const PATHS = {
+    menu: 'M4 7h16M4 12h16M4 17h16', hint: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.2 2.3h5c0-.9.5-1.7 1.2-2.3A6 6 0 0 0 12 3Z',
+    x: 'M6 6l12 12M18 6 6 18', learn: 'M12 6.5C10 5 7 4.5 3.5 4.7v13.6C7 18 10 18.6 12 20c2-1.4 5-2 8.500-1.7V4.700C17 4.500 14 5 12 6.500Zm0 0V20', boards: 'M4 4h16v16H4zM12 4v16M6 5l1.500 8L9 5M15 5l1.500 8L18 5',
+    stats: 'M5 20V11M12 20V4M19 20v-6', gear: 'M4 8h9M17 8h3M4 16h3M11 16h9M15 8m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M9 16m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+    full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', die: 'M5 5h14v14H5zM9 9h.01M15 15h.01M12 12h.01',
+  };
+  const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
+  let known = [];
+  const levels = () => known;
+
+  const App = {
+    screen: 'home', el: app,
+    level(k) { return levels().find((l) => l.key === k) || { name: 'Computer', key: k }; },
+
+    // ---- size and look
+    fit() {
+      const W = innerWidth, H = innerHeight, wide = W > H * 1.08;
+      app.classList.toggle('wide', wide); app.classList.toggle('tall', !wide);
+      const cs = getComputedStyle($('play')), pw = W - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), ph = H - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      const clamp = (a, x, b) => Math.max(a, Math.min(b, x));
+      let w, h;
+      if (wide) { // the board first; the side rails share what is left
+        const l = clamp(104, W * 0.115, 170), r = clamp(118, W * 0.15, 210), gaps = 20;
+        h = ph; w = Math.min(pw - l - r - gaps, h * 1.62); h = Math.min(h, w / 1.27);
+        const spare = pw - gaps - w, lw = clamp(l, spare * 0.42, 230), rw = clamp(r, spare * 0.58, 330);
+        app.style.setProperty('--lw', lw + 'px'); app.style.setProperty('--rw', rw + 'px');
+        app.classList.toggle('roomy', lw >= 158);
+      } else {
+        app.classList.remove('roomy');
+        const room = ph - $('plate1').offsetHeight - $('plate0').offsetHeight - 30 - 96;
+        w = pw; h = Math.min(room, w * 1.24);
+        if (h < w * 1.04) h = Math.min(room, w * 0.84);
+      }
+      this.play.view.resize(Math.floor(w), Math.floor(Math.max(200, h)));
+      clearTimeout(this.tt);
+      this.tt = setTimeout(() => this.paintTable(), this.painted ? 120 : 0);
+    },
+    paintTable() {
+      const c = $('table');
+      this.painted = true;
+      Art.table(c, S.board, innerWidth, innerHeight);
+    },
+    look(all = true) {
+      const b = Art.BOARDS.find((x) => x.key === S.board) || Art.BOARDS[0];
+      if (b.key !== S.board) S.board = b.key;
+      if (S.set && !Art.SETS.some((x) => x.key === S.set)) S.set = null;
+      const st = document.documentElement.style;
+      for (const [k, v] of Object.entries(b.ui)) st.setProperty('--' + k, v);
+      document.querySelector('meta[name=theme-color]').content = b.ui.table2;
+      this.play.view.setLook({ board: b.key, set: S.set, numbers: S.numbers, homeRight: S.homeRight });
+      if (all) this.paintTable();
+    },
+
+    // ---- home
+    home() {
+      this.play.stop();
+      this.play.rev = null;
+      this.screen = 'home'; app.dataset.screen = 'home';
+      this.close();
+      const s = Store.loadMatch(), v = this.play.view;
+      v.clearMarks(); v.clearArrows(); v.hot.classList.remove('live'); v.focusable(0, []);
+      let first = '';
+      if (s) {
+        const who = s.mode === 'two' ? 'Two players' : this.level(s.level).name;
+        first = `<button class="go first" data-go="resume">Continue<small>${esc(who)}, ${s.length ? `${s.score[s.you]}–${s.score[1 - s.you]} in a match to ${s.length}` : `game ${s.gameNo}`}</small></button>`;
+      }
+      $('menu').innerHTML = `${first}<button class="go ${s ? '' : 'first'}" data-go="bot">Play the computer<small>Six opponents, beginner to world class</small></button><button class="go" data-go="two">Two players<small>Share this screen</small></button>
+        <div class="quad">${[['learn', 'learn', 'Learn'], ['boards', 'boards', 'Boards'], ['stats', 'stats', 'Stats'], ['settings', 'gear', 'Settings']].map(([a, i, t]) => `<button data-go="${a}">${icon(i)}${t}</button>`).join('')}</div>`;
+      if (s) { v.clearDice(); v.show(root.BG.unpack(s.board), { glide: true }); if (s.dice) { v.setDice(s.turn, R.diceList(...s.dice)); v.useDice(s.turn, s.left); } v.setCube({ show: s.cubeOn && s.length !== 1, value: s.cube, owner: s.owner, offer: false }); } else this.demo();
+    },
+    // With nothing to resume, the board behind the menu plays itself, gently.
+    async demo() {
+      const run = ++this.play.run, v = this.play.view, on = () => run === this.play.run && this.screen === 'home';
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      v.setCube({ show: true, value: 1, owner: -1, offer: false });
+      try { await Engine.ready; } catch (_) { return; }
+      v.sound = null;
+      for (let g = 0; on(); g++) {
+        let b = R.startBoard(), p = g % 2;
+        const ctx = { length: 0, away: [0, 0], cube: 1, owner: -1, crawford: false, cubeOn: false, jacoby: false };
+        v.show(b, { glide: true });
+        for (let n = 0; n < 90 && on(); n++) {
+          const d = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
+          const t = (await Engine.call('rank', b, p, d[0], d[1], ctx, { plies: 0, keep: 1 }))[0]; if (!on()) return;
+          const quick = n < 14 || still; // open on a position with some life in it
+          if (quick) { for (const s of t.steps) R.applyTo(b, p, s.from, s.to); if (n === 13) v.show(b); } else {
+            v.speed = 1.5;
+            v.clearDice(1 - p); await v.setDice(p, R.diceList(...d).sort((x, y) => y - x), { roll: true }); if (!on()) return;
+            for (const s of t.steps) { if (!on()) return; await v.move(p, s); R.applyTo(b, p, s.from, s.to); await wait(160); }
+            if (!on()) return;
+            v.dimDice(p); await wait(900);
+            while (document.hidden && on()) await wait(500);
+          }
+          if (still && n === 13) { v.setDice(p, d); return; }
+          if (R.wonBy(b, p)) break;
+          p = 1 - p;
+        }
+        await wait(2500);
+      }
+    },
+    enter(m) {
+      this.screen = 'play'; app.dataset.screen = 'play';
+      this.close();
+      this.play.start(m);
+    },
+    resume() { const s = Store.loadMatch(); if (!s) return this.home(); if (s.mode === 'bot') S.last.side = s.side || S.last.side; this.enter(new Match({ saved: s })); },
+    begin(o) {
+      S.last = { ...S.last, ...o }; Store.set('last', S.last);
+      const l = S.last, side = l.side === 'random' ? (Math.random() < 0.5 ? 'light' : 'dark') : l.side;
+      const m = new Match({ mode: l.mode, level: l.mode === 'bot' ? l.level : null, length: +l.length, cubeOn: l.cube });
+      m.s.side = side; S.last.side = side; this.enter(m); S.last.side = l.side;
+    },
+    nextGame() { const m = this.play.m; this.close(); if (m.s.result.matchOver) return this.begin({}); m.newGame(); this.play.start(m); },
+
+    tools() {
+      const p = this.play, s = p.m && p.s, t = $('tools');
+      const html = `<button data-go="menu" aria-haspopup="dialog">${icon('menu')}Menu</button><button data-go="hint" id="t-hint">${icon('hint')}Hint</button>`;
+      if (!t.firstChild) t.innerHTML = html;
+      const can = s && !p.busy && !p.rev && !p.auto && s.phase !== 'over' && s.phase !== 'opening' && p.human(s.phase === 'double' ? 1 - s.turn : s.turn);
+      $('t-hint').disabled = !can; $('t-hint').setAttribute('aria-pressed', !!p.hinted);
+    },
+
+    // ---- sheets
+    open(title, body, foot = '', big = false) {
+      sheet.className = big ? 'big' : '';
+      sheet.innerHTML = `<header><h2 id="sheet-title" tabindex="-1" autofocus>${esc(title)}</h2><button class="x" data-go="close" aria-label="Close">${icon('x')}</button></header><div class="body">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}`;
+      if (!sheet.open) sheet.showModal();
+      sheet.querySelector('.body').scrollTop = 0;
+      $('sheet-title').focus({ preventScroll: true });
+    },
+    close() { if (sheet.open) sheet.close(); },
+
+    async newMatch(mode) {
+      if (mode === 'bot' && !levels().length) {
+        this.open('Play the computer', `<p>${this.broken ? 'The computer player could not be loaded. Check the connection and reload the page. Two players still works.' : 'Waking the computer player…'}</p>`);
+        try { await Engine.ready; await wait(60); } catch (_) { return; }
+        if (!sheet.open || !levels().length) return;
+      }
+      const l = S.last, ls = levels(), lv = ls.some((x) => x.key === l.level) ? l.level : (ls[1] || ls[0] || {}).key;
+      const pick = (name, opts, cur) => `<div class="pick" role="radiogroup">${opts.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}" ${String(v) === String(cur) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+      const foes = mode === 'bot' ? `<fieldset><legend>Opponent</legend><div class="pick foes">${ls.map((x, i) => `<label><input type="radio" name="level" value="${x.key}" ${x.key === lv ? 'checked' : ''}><span><b>${esc(x.name)} <i class="bars" aria-hidden="true">${ls.map((_, k) => `<i class="${k <= i ? 'f' : ''}"></i>`).join('')}</i></b><small>${esc(x.blurb)}</small></span></label>`).join('')}</div></fieldset>` : '';
+      this.open(mode === 'bot' ? 'Play the computer' : 'Two players', `<form id="new" data-mode="${mode}" style="display:grid;gap:18px">${foes}
+        <fieldset><legend>Play to</legend>${pick('length', [[1, '1'], [3, '3'], [5, '5'], [7, '7'], [11, '11'], [0, 'Unlimited']], l.length)}</fieldset>
+        <fieldset><legend>${mode === 'bot' ? 'Your checkers' : 'Player 1 has'}</legend>${pick('side', [['light', 'Light'], ['dark', 'Dark'], ['random', 'Surprise me']], l.side)}</fieldset>
+        <label class="sw"><div>Doubling cube<small>Raise the stakes mid-game. Leave it off while you are learning.</small></div><input type="checkbox" name="cube" id="n-cube" ${l.cube ? 'checked' : ''}></label>
+        ${mode === 'bot' ? `<label class="sw"><div>Coach<small>Speaks up before you make a serious mistake.</small></div><input type="checkbox" id="n-coach" ${S.coach !== 'off' ? 'checked' : ''}></label>` : ''}</form>`,
+      '<button class="btn pri fill" data-go="begin">Start</button>');
+    },
+    startNew() {
+      const f = $('new'), d = new FormData(f);
+      if ($('n-coach')) Store.set('coach', $('n-coach').checked ? (S.coach === 'off' ? 'blunders' : S.coach) : 'off');
+      this.begin({ mode: f.dataset.mode, level: d.get('level') || S.last.level, length: +d.get('length'), side: d.get('side'), cube: $('n-cube').checked });
+    },
+
+    boards() {
+      this.open('Boards', `<div><span class="lab">Board</span><div class="looks">${Art.BOARDS.map((b) => `<button data-board="${b.key}" aria-pressed="${b.key === S.board}"><canvas></canvas>${esc(b.name)}</button>`).join('')}</div></div>
+        <div><span class="lab">Checkers</span><div class="looks sets"><button data-set="" aria-pressed="${!S.set}"><canvas></canvas>Matched</button>${Art.SETS.map((x) => `<button data-set="${x.key}" aria-pressed="${x.key === S.set}"><canvas></canvas>${esc(x.name)}</button>`).join('')}</div></div>`, '<button class="btn pri fill" data-go="close">Done</button>', true);
+      this.paintLooks();
+    },
+    async paintLooks() {
+      for (const b of sheet.querySelectorAll('[data-board]')) { await wait(0); if (!b.isConnected) return; const k = b.dataset.board; Art.thumb(b.firstChild, k, S.set || Art.BOARDS.find((x) => x.key === k).set, 150, 108, { dpr: 2 }); b.firstChild.style.cssText = ''; }
+      this.paintSets();
+    },
+    paintSets() {
+      const def = Art.BOARDS.find((x) => x.key === S.board).set;
+      for (const b of sheet.querySelectorAll('[data-set]')) {
+        const c = b.firstChild, k = b.dataset.set || def, x = c.getContext('2d'); c.width = 168; c.height = 104; c.style.cssText = '';
+        x.shadowColor = '#000a'; x.shadowBlur = 8; x.shadowOffsetY = 4;
+        x.drawImage(Art.checker(k, 0, 44, { dpr: 2 }), 6, 4, 88, 88); x.drawImage(Art.checker(k, 1, 44, { dpr: 2 }), 72, 8, 88, 88);
+      }
+    },
+
+    settings() {
+      const sw = (k, t, n = '') => `<label class="sw"><div>${t}${n ? `<small>${n}</small>` : ''}</div><input type="checkbox" id="s-${k}" data-s="${k}" ${S[k] ? 'checked' : ''}></label>`;
+      const seg = (k, t, o) => `<fieldset><legend>${t}</legend><div class="pick">${o.map(([v, n]) => `<label><input type="radio" name="s-${k}" data-s="${k}" value="${v}" ${S[k] === v ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></fieldset>`;
+      this.open('Settings', `${seg('moves', 'Moving a checker', [['choose', 'Tap, then choose'], ['onetap', 'One tap']])}
+        ${seg('speed', 'Speed', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast'], ['instant', 'Instant']])}
+        ${seg('coach', 'Coach', [['off', 'Off'], ['blunders', 'Big mistakes'], ['mistakes', 'All mistakes']])}
+        <div>${sw('confirm', 'Confirm each turn', 'Off: the turn ends as soon as the last die is used, with no undo after that.')}
+        ${sw('forced', 'Play forced moves for me')}${sw('autoRoll', 'Roll for me', 'Whenever doubling is not possible.')}
+        ${sw('glow', 'Show which checkers can move')}${sw('numbers', 'Point numbers')}${sw('homeRight', 'Home board on the right')}
+        ${sw('flip', 'Turn the board between players', 'For two players on one screen.')}
+        ${sw('sound', 'Sound')}${'vibrate' in navigator ? sw('buzz', 'Vibration') : ''}</div>`, '<button class="btn pri fill" data-go="close">Done</button>');
+    },
+    setting(k, v) {
+      Store.set(k, v);
+      if (k === 'sound') { Sound.on = v; if (v) Sound.play('place'); }
+      if (k === 'numbers' || k === 'homeRight') this.look(false);
+      if (k === 'speed') { this.play.view.speed = this.play.speed; }
+      if (this.screen === 'play' && this.play.m && !this.play.rev && !this.play.busy) this.play.mark();
+    },
+
+    menu() {
+      const p = this.play, s = p.s, live = s.phase !== 'over' && s.phase !== 'opening' && !p.rev;
+      const canQuit = live && !p.busy && p.human(s.phase === 'double' ? 1 - s.turn : s.turn);
+      this.open('Menu', `<div style="display:grid;gap:8px">
+        <button class="btn" data-go="dice">Dice record</button><button class="btn" data-go="boards">Boards and checkers</button><button class="btn" data-go="settings">Settings</button><button class="btn" data-go="rules">Rules</button>
+        ${document.fullscreenEnabled ? `<button class="btn" data-go="full">${document.fullscreenElement ? 'Leave full screen' : 'Full screen'}</button>` : ''}
+        ${live ? `<button class="btn" data-go="resign" ${canQuit ? '' : 'disabled'}>Resign this game</button>` : ''}</div>`, '<button class="btn fill" data-go="home">Save and leave</button><button class="btn pri fill" data-go="close">Back to the game</button>');
+    },
+    async full() {
+      this.close();
+      try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape').catch(() => {}); } } catch (_) { /* not allowed here */ }
+    },
+    async resign(sure) {
+      const p = this.play, s = p.s, me = s.phase === 'double' ? 1 - s.turn : s.turn;
+      if (sure) { this.close(); if (s.phase === 'double') { p.m.drop(); } else p.m.resign(me, this.giveUp); p.run++; p.busy = false; return p.advance(); }
+      let kind = 1;
+      if (s.phase !== 'double' && !R.offCount(p.m.board, me)) { const o = await Engine.urgent('evaluate', p.m.board, me).catch(() => null); if (o && o[3] > 0.5) kind = 2; }
+      this.giveUp = kind;
+      const pts = s.jacoby && !s.length && s.cube === 1 ? 1 : kind * s.cube;
+      this.open('Resign?', `<p>${esc(p.name(1 - me))} ${p.name(1 - me) === 'You' ? 'win' : 'wins'} ${plural(pts, 'point')}${kind === 2 && pts > 1 ? ', because this game is most likely a gammon' : ''}.</p>`, '<button class="btn fill" data-go="close">Keep playing</button><button class="btn pri fill" data-go="resign-yes">Resign</button>');
+    },
+
+    // ---- after a game
+    result() {
+      const p = this.play, s = p.s, r = s.result;
+      if (!r || s.phase !== 'over' || p.rev) return;
+      const w = p.name(r.winner), you = w === 'You', name = r.matchOver ? 'the match' : r.how === 'drop' ? 'by a pass' : r.how === 'resign' ? 'by resignation' : KIND[r.kind].replace(/^a single game$/, 'the game');
+      const loser = p.name(1 - r.winner);
+      const how = r.how === 'drop' ? `${loser === 'You' ? 'You' : loser} dropped the double.` : r.how === 'resign' ? `${loser === 'You' ? 'You' : loser} resigned.` : r.matchOver && r.kind > 1 ? `It ended with ${KIND[r.kind]}.` : '';
+      const pts = `${plural(r.points, 'point')}${r.cube > 1 && r.kind > 1 && !r.jacobyCut ? ` (${r.kind} × cube at ${r.cube})` : r.cube > 1 ? ` (cube at ${r.cube})` : ''}`;
+      this.open(`${w} ${you ? 'win' : 'wins'} ${name}`, `<p>${esc(how)} ${pts}.${r.jacobyCut ? ' Gammons count once in unlimited play until the cube has been turned.' : ''}</p>
+        <div class="nums"><div><b>${s.score[p.view.viewer]}–${s.score[1 - p.view.viewer]}</b><span>${s.length ? `match to ${s.length}` : `after ${plural(s.games.length, 'game')}`}</span></div><div id="perf" style="display:contents"></div></div><p class="dim" id="perf-note"></p>`,
+      `<button class="btn fill" data-go="home">Home</button><button class="btn fill" data-go="review">Review</button><button class="btn pri fill" data-go="next">${r.matchOver ? 'Rematch' : 'Next game'}</button>`);
+      this.perf();
+      p.onStudied = () => this.perf();
+    },
+    perf() {
+      const s = this.play.m && this.play.s, box = $('perf');
+      if (!s || !s.result) return;
+      const g = this.play.grade(s, s.you), rec = Store.stats.games[Store.stats.games.length - 1];
+      if (s.mode === 'bot' && !g.todo && g.pr !== null && rec && rec.t === s.result.at && rec.pr === undefined) { Object.assign(rec, { pr: +g.pr.toFixed(2), n: g.n, luck: +g.luck.toFixed(3) }); Store.saveStats(); }
+      if (!box || !box.isConnected || s.mode !== 'bot') return;
+      if (g.todo) { box.innerHTML = ''; $('perf-note').textContent = `Reviewing your play, ${plural(g.todo, 'move')} to go`; return; }
+      if (g.pr === null) { $('perf-note').textContent = ''; return; }
+      box.innerHTML = `<div><b>${g.pr.toFixed(1)}</b><span>error rate, ${this.word(g.pr)}</span></div><div><b>${g.blun}</b><span>${g.blun === 1 ? 'big mistake' : 'big mistakes'}</span></div><div><b>${g.luck >= 0 ? '+' : '−'}${Math.abs(g.luck).toFixed(1)}</b><span>${Math.abs(g.luck) < 0.15 ? 'luck, about even' : g.luck > 0 ? 'luck, in your favour' : 'luck, against you'}</span></div>`;
+      $('perf-note').textContent = 'Lower error is better. Luck is in points, judged from every roll by both sides.';
+    },
+    word(pr) { return pr < 3 ? 'world class' : pr < 6 ? 'expert' : pr < 10 ? 'strong' : pr < 16 ? 'solid club player' : pr < 26 ? 'improving' : 'learning'; },
+
+    stats() {
+      const g = Store.stats.games, d = Store.stats.dice, n = g.length;
+      if (!n) return this.open('Stats', '<p>Finish a game against the computer and your results appear here: wins by opponent, how accurately you play, how lucky you have been, and a record of every die rolled.</p>', '<button class="btn pri fill" data-go="bot">Play a game</button>');
+      const won = g.filter((x) => x.won).length, rated = g.filter((x) => x.pr !== undefined), last = rated.slice(-20), avg = (a) => a.reduce((t, x) => t + x.pr * x.n, 0) / Math.max(1, a.reduce((t, x) => t + x.n, 0));
+      const luck = rated.reduce((t, x) => t + x.luck, 0), top = Math.max(20, ...last.map((x) => x.pr));
+      const rows = levels().map((l) => { const a = g.filter((x) => x.lvl === l.key); return a.length ? `<tr><td>${esc(l.name)}</td><td class="r">${a.length}</td><td class="r">${pct(a.filter((x) => x.won).length / a.length)}</td></tr>` : ''; }).join('');
+      this.open('Stats', `<div class="nums"><div><b>${n}</b><span>games</span></div><div><b>${pct(won / n)}</b><span>won</span></div>${last.length ? `<div><b>${avg(last).toFixed(1)}</b><span>error rate${last.length > 1 ? `, last ${last.length} games` : ''}</span></div>` : ''}<div><b>${luck >= 0 ? '+' : '−'}${Math.abs(luck).toFixed(1)}</b><span>luck, in points</span></div></div>
+        ${last.length > 2 ? `<div><span class="lab">Error rate, game by game</span><div style="display:flex;align-items:flex-end;gap:3px;height:92px" role="img" aria-label="Error rate for the last ${last.length} games">${last.map((x) => `<i style="flex:1;border-radius:3px 3px 0 0;background:var(--accent);height:${Math.max(3, (Math.min(top, x.pr) / top) * 100)}%"></i>`).join('')}</div><p class="dim" style="margin-top:6px">Oldest to newest. Shorter is better.</p></div>` : ''}
+        <div><span class="lab">By opponent</span><table><tr><th>Opponent</th><th class="r">Games</th><th class="r">Won</th></tr>${rows}</table></div>
+        ${this.diceTable(d)}`, '<button class="btn" data-go="clear-stats">Clear</button><button class="btn pri fill" data-go="close">Done</button>');
+    },
+    diceTable(d, a = 'You', b = 'Computer') {
+      const tot = (x) => x.reduce((t, v) => t + v, 0), y = tot(d.you), t = tot(d.them), sum = (x) => x.reduce((q, v, i) => q + v * (i + 1), 0);
+      const row = (n, u, w) => `<tr><td>${n}</td><td class="r">${u}</td><td class="r">${w}</td></tr>`, p1 = (x, n) => (n ? ((100 * x) / n).toFixed(1) + '%' : '–');
+      return `<div><span class="lab">Dice so far</span><table><tr><th></th><th class="r">${esc(a)}</th><th class="r">${esc(b)}</th></tr>${[1, 2, 3, 4, 5, 6].map((f) => row(`Rolled a ${f}`, p1(d.you[f - 1], y), p1(d.them[f - 1], t))).join('')}${row('Doubles', p1(d.youDoubles, d.youRolls), p1(d.themDoubles, d.themRolls))}${row('Average die', y ? (sum(d.you) / y).toFixed(2) : '–', t ? (sum(d.them) / t).toFixed(2) : '–')}${row('Rolls', d.youRolls, d.themRolls)}</table><p class="dim" style="margin-top:8px">Over many games every number settles at 16.7%, doubles at 16.7%, and the average die at 3.50.</p></div>`;
+    },
+    dice() {
+      const p = this.play, s = p.s, done = s.phase === 'over', d = { you: [0, 0, 0, 0, 0, 0], them: [0, 0, 0, 0, 0, 0], youRolls: 0, themRolls: 0, youDoubles: 0, themDoubles: 0 };
+      for (const [q, a, b] of s.rolls) { const w = q === p.view.viewer ? 'you' : 'them'; d[w][a - 1]++; d[w][b - 1]++; d[w + 'Rolls']++; if (a === b) d[w + 'Doubles']++; }
+      this.open('Dice record', `<p>All the rolls of this game were fixed before the first one was thrown. This fingerprint seals them:</p><p class="code">${s.print}</p>
+        ${done ? `<p>The game is over, so here is the secret behind it:</p><p class="code">${s.secret}</p><div id="proof"><button class="btn" data-go="verify">Check every roll</button></div><p class="dim">Or check it yourself with any SHA-256 tool: hash the secret and you get the fingerprint. Hash the secret followed by “:0”, “:1”, “:2” and so on for each roll in turn. Take the bytes in order, skip any above 251, and the first two, divided by 6, leave remainders one less than the dice.</p>` : '<p class="dim">When the game ends you get the secret that produced it and can check every roll. The computer opponent is only ever told the position and the current roll.</p>'}
+        ${this.diceTable(d, p.name(p.view.viewer), p.name(1 - p.view.viewer))}`, '<button class="btn pri fill" data-go="close">Done</button>');
+    },
+    verify() {
+      const s = this.play.s, sealed = Dice.fingerprint(s.secret) === s.print, seen = [];
+      for (const e of s.log) if (e.t === 'open') seen.push(...e.tries); else if (e.t === 'move' && e !== s.log.find((x) => x.t === 'move')) seen.push(e.d);
+      const ok = sealed && seen.every((r, i) => { const q = Dice.roll(s.secret, i); return q[0] === r[0] && q[1] === r[1]; });
+      $('proof').innerHTML = `<p class="${ok ? 'good' : 'bad'}"><b>${ok ? `The secret matches its fingerprint, and all ${seen.length} rolls follow from it.` : 'Something does not match.'}</b></p>`;
+    },
+    rules() {
+      const h = (t, x) => `<div><span class="lab" style="margin-bottom:3px">${t}</span><p>${x}</p></div>`;
+      this.open('Rules', [
+        ['The aim', 'Bring all fifteen of your checkers into your home board, points 1 to 6, then take them off. First to take off all fifteen wins. The big number beside your name is your pip count: how many steps you still have to go. It starts at 167.'],
+        ['Moving', 'Each die moves one checker that many points toward home. One checker may use both. You may land on an empty point, on your own checkers, or on a single opposing checker, but never where the opponent has two or more. Doubles are played four times.'],
+        ['You must play both dice if you can', 'If only one can be played, it has to be the higher one when there is a choice. The game only offers moves that respect this.'],
+        ['Hitting', 'Landing on a single opposing checker sends it to the bar. It must come back in on your side of the board before its owner can move anything else.'],
+        ['Taking off', 'Once all your checkers are home, a die takes off a checker from that point. If the die is higher than your highest point, it takes one from the highest.'],
+        ['Points', 'A win is worth 1 point, a gammon 2 (the loser has taken nothing off), and a backgammon 3 (and still has a checker on the bar or in the winner’s home). Multiply by the cube.'],
+        ['The doubling cube', 'Before rolling, you may offer to double the stakes. The opponent takes, and then owns the cube, or drops and loses the current stake. Only the owner may double again.'],
+        ['Matches', 'When someone first gets to one point from winning, the next game is played without doubling: the Crawford game. After that the cube is back. In unlimited play, gammons count double only once the cube has been turned.'],
+      ].map((x) => h(...x)).join(''), '<button class="btn pri fill" data-go="close">Done</button>');
+    },
+
+    go(a, b) {
+      const p = this.play;
+      Sound.wake();
+      const f = {
+        close: () => this.close(), resume: () => this.resume(), bot: () => this.newMatch('bot'), two: () => this.newMatch('two'), begin: () => this.startNew(),
+        learn: () => root.BG.Learn.list(this), boards: () => this.boards(), stats: () => this.stats(), settings: () => this.settings(), menu: () => (root.BG.Learn.active ? root.BG.Learn.exit() : this.menu()), hint: () => p.hint(),
+        dice: () => this.dice(), verify: () => this.verify(), rules: () => this.rules(), full: () => this.full(), resign: () => this.resign(), 'resign-yes': () => this.resign(true),
+        home: () => this.home(), next: () => this.nextGame(), review: () => { this.close(); p.review(p.s); },
+        'clear-stats': () => { if (b.dataset.sure) { Store.clearStats(); this.stats(); } else { b.dataset.sure = 1; b.textContent = 'Really clear?'; } },
+      }[a];
+      if (f) f();
+    },
+
+    init() {
+      Sound.on = S.sound;
+      this.play = new Play(this);
+      const mode = () => { const wide = innerWidth > innerHeight * 1.08; app.classList.toggle('wide', wide); app.classList.toggle('tall', !wide); };
+      mode();
+      this.tools();
+      this.look(false);
+      const plates = '<i class="chip"></i><div class="who">You<small></small></div><div class="pip"><b>167</b><span>pips</span></div><div class="score"><b>0</b></div>';
+      for (const id of ['plate0', 'plate1']) if (!$(id).innerHTML) $(id).innerHTML = plates;
+      this.fit();
+      this.home();
+      new ResizeObserver(() => this.fit()).observe(app);
+      document.fonts && document.fonts.ready.then(() => this.fit());
+      document.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-go]'); if (b) return this.go(b.dataset.go, b);
+        const bd = e.target.closest('[data-board]'), st = e.target.closest('[data-set]');
+        if (bd) { Store.set('board', bd.dataset.board); Sound.play('tick'); this.look(); sheet.querySelectorAll('[data-board]').forEach((x) => x.setAttribute('aria-pressed', x === bd)); this.paintSets(); }
+        if (st) { Store.set('set', st.dataset.set || null); Sound.play('place'); this.look(false); sheet.querySelectorAll('[data-set]').forEach((x) => x.setAttribute('aria-pressed', x === st)); this.paintLooks(); }
+        if (e.target === sheet) this.close();
+      });
+      sheet.addEventListener('change', (e) => { const x = e.target; if (x.dataset.s) this.setting(x.dataset.s, x.type === 'checkbox' ? x.checked : x.value); });
+      sheet.addEventListener('submit', (e) => e.preventDefault());
+      addEventListener('keydown', (e) => { if (this.screen === 'play' && !sheet.open && !(root.BG.Learn && root.BG.Learn.active)) this.play.key(e); });
+      addEventListener('pagehide', () => { if (this.screen === 'play') this.play.save(); });
+      document.addEventListener('visibilitychange', () => { if (document.hidden && this.screen === 'play') this.play.save(); });
+      Engine.ready.then(() => Engine.call('LEVELS')).then((l) => {
+        known = l;
+        if (!l.some((x) => x.key === S.last.level)) S.last.level = l[1].key;
+        if (this.screen === 'home' && !sheet.open) this.home(); else if (this.play.m) this.play.refresh();
+      }).catch(() => { this.broken = true; });
+    },
+  };
+  root.BG.App = App;
+  App.init();
+})(self);

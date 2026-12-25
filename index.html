@@ -1,177 +1,63 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no" />
-  <meta name="theme-color" content="#0b3d2e" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Backgammon</title>
-  <link rel="manifest" href="manifest.json" />
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="styles.css" />
+<meta charset="utf-8">
+<title>Backgammon</title>
+<meta name="claude:search" content="A complete backgammon game. Play a neural-network opponent at six strengths or a friend on the same device, in single games or matches with the doubling cube. Includes hints, a coach, move-by-move review, lessons, statistics, dice that can be checked for fairness, and a choice of boards and checkers. Also known as tavla, tavli or shesh besh.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Backgammon with honest dice, a strong computer opponent, hints, review and beautiful boards.">
+<meta name="theme-color" content="#1d2b26">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/rozha-one.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
-  <div id="app">
+<canvas id="table" aria-hidden="true"></canvas>
+<main id="app" data-screen="home">
+  <section id="home" aria-labelledby="title">
+    <h1 id="title">Backgammon</h1>
+    <div id="menu"></div>
+  </section>
 
-    <!-- ============ SETUP SCREEN ============ -->
-    <section id="setup-screen" class="screen">
-      <div class="setup-card">
-        <h1>Backgammon</h1>
-        <p class="tagline">Match play &middot; doubling cube &middot; provably fair dice</p>
-
-        <label class="field">
-          <span>Match length</span>
-          <div class="segmented" id="match-length-group" role="radiogroup" aria-label="Match length">
-            <button type="button" data-value="1">1</button>
-            <button type="button" data-value="3">3</button>
-            <button type="button" data-value="5" class="selected">5</button>
-            <button type="button" data-value="7">7</button>
-            <button type="button" data-value="11">11</button>
-          </div>
-        </label>
-
-        <label class="field">
-          <span>AI difficulty</span>
-          <div class="segmented" id="ai-level-group" role="radiogroup" aria-label="AI difficulty">
-            <button type="button" data-value="beginner">Beginner</button>
-            <button type="button" data-value="intermediate">Intermediate</button>
-            <button type="button" data-value="advanced" class="selected">Advanced</button>
-            <button type="button" data-value="expert">Expert</button>
-          </div>
-        </label>
-
-        <label class="field">
-          <span>Play as</span>
-          <div class="segmented" id="color-group" role="radiogroup" aria-label="Your checker color">
-            <button type="button" data-value="white" class="selected">White</button>
-            <button type="button" data-value="black">Black</button>
-          </div>
-        </label>
-
-        <label class="field">
-          <span>Board style</span>
-          <div class="swatches" id="board-style-group" role="radiogroup" aria-label="Board style">
-            <button type="button" data-value="walnut" class="selected" aria-label="Walnut">
-              <span class="swatch swatch-walnut"></span>Walnut
-            </button>
-            <button type="button" data-value="emerald" aria-label="Emerald">
-              <span class="swatch swatch-emerald"></span>Emerald
-            </button>
-            <button type="button" data-value="navy" aria-label="Tournament">
-              <span class="swatch swatch-navy"></span>Tournament
-            </button>
-            <button type="button" data-value="noir" aria-label="Noir">
-              <span class="swatch swatch-noir"></span>Noir
-            </button>
-          </div>
-        </label>
-
-        <button id="btn-start" class="primary big">Start match</button>
-
-        <button id="btn-how-to-play" class="link">How dice fairness &amp; rules work</button>
+  <section id="play" aria-label="Game">
+    <div id="left">
+      <div class="plate" id="plate1"></div>
+      <div id="match"></div>
+      <div class="plate" id="plate0"></div>
+    </div>
+    <div id="stage"><div id="board">
+      <div class="center" id="center">
+        <button type="button" class="small" id="c-undo" hidden>Undo</button>
+        <button type="button" class="main" id="c-main" hidden>Roll</button>
+        <button type="button" class="small" id="c-alt" hidden>Double</button>
       </div>
-    </section>
+      <p id="note" hidden></p>
+    </div></div>
+    <div id="right">
+      <nav id="tools" aria-label="Game tools"></nav>
+      <div id="card" aria-live="polite"></div>
+    </div>
+  </section>
+</main>
+<dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+<div id="live" class="sr" aria-live="polite"></div>
+<noscript>Backgammon needs JavaScript to run.</noscript>
 
-    <!-- ============ HOW-TO / FAIRNESS SCREEN ============ -->
-    <section id="info-screen" class="screen" hidden>
-      <div class="setup-card">
-        <h2>How this game is fair</h2>
-        <p>Every die roll uses your device's cryptographically secure random number generator (<code>crypto.getRandomValues</code> in the browser), with rejection sampling so each of the six faces is exactly equally likely &mdash; no bias toward you or the AI.</p>
-        <h2>Rules followed</h2>
-        <ul>
-          <li>Standard 2/5/3/5 starting position; both dice must be played when legally possible, and the higher die must be played if only one of the two can be.</li>
-          <li>A checker on the bar must re-enter before any other checker may move.</li>
-          <li>Match play with a doubling cube: either player may double before rolling; the opponent accepts or concedes the current stake.</li>
-          <li>The Crawford rule: the game right after a player first reaches one point from winning is played without the cube.</li>
-          <li>Wins pay 1 point, gammons (opponent bears off nothing) pay 2, backgammons (opponent also has a checker on the bar or in your home board) pay 3 &mdash; all multiplied by the cube.</li>
-        </ul>
-        <button id="btn-info-back" class="primary big">Back</button>
-      </div>
-    </section>
-
-    <!-- ============ GAME SCREEN ============ -->
-    <section id="game-screen" class="screen" hidden>
-      <div id="game-layout">
-
-        <div id="board-wrap">
-          <div id="board" aria-label="Backgammon board"></div>
-        </div>
-
-        <div id="side-panel">
-          <header id="topbar">
-            <div class="score-box" data-player="black">
-              <span class="score-label">Black</span>
-              <span class="score-value" id="score-black">0</span>
-              <span class="score-need" id="need-black"></span>
-              <span class="score-pip" id="pip-black"></span>
-            </div>
-            <div class="match-info">
-              <span id="crawford-badge" hidden>Crawford game</span>
-              <span id="ai-level-badge"></span>
-              <button id="btn-board-style" class="icon-btn" title="Change board style" aria-label="Change board style">&#9670;</button>
-            </div>
-            <div class="score-box" data-player="white">
-              <span class="score-label">White (you)</span>
-              <span class="score-value" id="score-white">0</span>
-              <span class="score-need" id="need-white"></span>
-              <span class="score-pip" id="pip-white"></span>
-            </div>
-          </header>
-
-          <div id="board-style-popover" class="popover" hidden>
-            <div class="swatches" id="board-style-group-ingame" role="radiogroup" aria-label="Board style"></div>
-          </div>
-
-          <div id="controls">
-            <div id="cube-row">
-              <div id="cube" title="Doubling cube">1</div>
-              <div id="dice-tray"></div>
-              <div id="turn-indicator"></div>
-            </div>
-
-            <div id="action-row">
-              <button id="btn-double" class="cta-small" hidden>Double</button>
-              <button id="btn-roll" class="cta-big" hidden>
-                <span class="cta-big-label">Roll</span>
-              </button>
-              <button id="btn-decline" class="cta-small" hidden>Decline</button>
-              <button id="btn-accept" class="cta-mid primary" hidden>Accept</button>
-              <button id="btn-undo" class="cta-small" hidden>Undo</button>
-              <button id="btn-done" class="cta-mid primary" hidden>Confirm</button>
-            </div>
-
-            <div id="message" role="status"></div>
-          </div>
-
-          <div id="log-wrap">
-            <button id="log-toggle">Match log &#9662;</button>
-            <div id="log" hidden></div>
-          </div>
-        </div>
-
-      </div>
-
-      <!-- Game / match over overlay -->
-      <div id="result-overlay" class="overlay" hidden>
-        <div class="overlay-card">
-          <h2 id="result-title"></h2>
-          <p id="result-detail"></p>
-          <button id="btn-next" class="primary big"></button>
-          <button id="btn-quit" class="link">End match</button>
-        </div>
-      </div>
-    </section>
-
-  </div>
-
-  <script src="js/dice.js"></script>
-  <script src="js/rules.js"></script>
-  <script src="js/match.js"></script>
-  <script src="js/ai.js"></script>
-  <script src="js/game.js"></script>
-  <script src="js/ui.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/dice.js"></script>
+<script src="js/match.js"></script>
+<script src="js/geo.js"></script>
+<script src="js/art.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/board.js"></script>
+<script src="js/store.js"></script>
+<script src="js/play.js"></script>
+<script src="js/learn.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>
