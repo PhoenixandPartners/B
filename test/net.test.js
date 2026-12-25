@@ -69,6 +69,28 @@ test('rank: legal, sorted, plain data, and always includes the play asked about'
   assert.strictEqual(n, 60);
 });
 
+test('rank copes with every depth: wins at once, no play, one play, and a play it would have ignored', () => {
+  const cases = [
+    [place({ 1: 1, 2: 1 }, { 1: 5, 2: 5, 3: 5 }), 2, 1, 1], // wins on the spot
+    [place({ 25: 1, 6: 5 }, { 1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 6: 2 }), 6, 5, 0], // shut out
+    [place({ 25: 1, 6: 2 }, { 1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 8: 2 }), 6, 6, 3], // enters, then free
+    [place({ 1: 1 }, { 1: 5 }), 3, 2, 1],
+  ];
+  for (const [b, d1, d2] of cases) for (const plies of [0, 1, 2]) for (const p of [0, 1]) for (const ctx of [money, match(3, 2)]) {
+    const at = p ? swap(b) : b, all = R.turns(at, p, d1, d2), list = N.rank(at, p, d1, d2, ctx, { plies, keep: 3 });
+    assert.ok(list.length >= 1 && list.length <= Math.max(3, all.length) && list.every((e) => Number.isFinite(e.eq)));
+    if (R.wonBy(Int8Array.from(list[0].board), p)) assert.strictEqual(list[0].out[0], 1);
+  }
+  const wins = N.rank(cases[0][0], 0, 2, 1, money, { plies: 2, keep: 3 });
+  assert.strictEqual(R.offCount(Int8Array.from(wins[0].board), 0), 15);
+  for (const { b, p, d1, d2 } of selfPlay(6, 12)) { // the worst play asked for at full depth
+    const all = N.rank(b, p, d1, d2, money, { plies: 0, keep: 999 }), worst = all[all.length - 1].board;
+    const list = N.rank(b, p, d1, d2, money, { plies: 2, keep: 3, include: worst }), e = list.find((x) => x.board.join() === worst.join());
+    assert.ok(e && e.plies === 2 && list[0].plies === 2);
+    for (let i = 1; i < list.length; i++) assert.ok(list[i - 1].eq >= list[i].eq);
+  }
+});
+
 test('last-roll positions are exact', () => {
   const near = (x, y) => assert.ok(Math.abs(x - y) < 1e-6, `${x} is not ${y}`);
   near(N.evaluate(place({ 6: 1 }, { 1: 1 }), 0)[0], 27 / 36);
@@ -97,8 +119,12 @@ test('nobody turns a dead cube, a cube they do not hold, or one in the Crawford 
 });
 
 test('after Crawford the trailer doubles at once', () => {
-  const c = N.cube(R.startBoard(), 0, match(4, 1));
-  assert.ok(c.double);
+  for (const away of [2, 3, 4, 5, 6, 7]) for (const plies of [0, 1, 2]) {
+    assert.ok(N.cube(R.startBoard(), 0, match(away, 1), { plies }).double, `${away}-away at ${plies}`);
+  }
+  // Even from well behind: a lost game loses the match whatever the cube says.
+  const behind = place({ 24: 3, 13: 4, 8: 3, 6: 5 }, { 13: 3, 8: 3, 6: 4, 5: 3, 4: 2 });
+  for (const L of N.LEVELS) if (L.key !== 'bibi') assert.ok(N.chooseDouble(behind, 0, match(4, 1), L.key, rng(3)), L.key);
 });
 
 test('a beaten position that wins only by a gammon is played on, not cashed', () => {

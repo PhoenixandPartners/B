@@ -2,6 +2,8 @@
 //   v: average over all 21 rolls of the best reply (one-ply lookahead)
 //   g: v plus the discounted lookahead corrections met later in the same game,
 //      i.e. a TD(lambda) return with the luck of the dice taken out
+// Most games open with a stretch of noisy play for variety; after it both sides play
+// their best, so that the correction chain is not broken.
 // usage: gen <brain.bin> <out.bin> <count> <threads> <seed> [lambda]
 // RACE=1 in the environment records only the racing part of each game.
 // record: 50 bytes position (player on roll second) + 10 floats
@@ -38,7 +40,7 @@ static void *worker(void *arg) {
     board_start(&b);
     double kind = rng_unit(&r);
     if (kind < 0.12) scatter(&r, &b);
-    else if (kind < 0.6) { wild = 2 + (int)(rng_unit(&r) * 28); noise[0] = rng_unit(&r) * 0.35; noise[1] = rng_unit(&r) * 0.35; }
+    else if (kind < 0.7) { wild = 2 + (int)(rng_unit(&r) * 28); noise[0] = rng_unit(&r) * 0.35; noise[1] = rng_unit(&r) * 0.35; }
     int a, c; do { a = rng_die(&r); c = rng_die(&r); } while (a == c);
     int keep_race = RACE || rng_unit(&r) < 0.1, turn = 0;
     for (; n < MAXLEN && turn < 3 * MAXLEN && !lost_points(&b); turn++) {
@@ -49,7 +51,7 @@ static void *worker(void *arg) {
       if (race || !RACE) { s->r.b = b; evaluate(&B, &b, s->stat); s->cut = cut; lookahead(&B, &b, m2, s->r.v); n++; }
       gen_moves(ml, &b, a, c);
       int bi = best_move(&B, ml, NULL, NULL), pick = bi;
-      double sd = turn < wild ? noise[turn & 1] : rng_unit(&r) < 0.06 ? 0.15 : 0;
+      double sd = turn < wild ? noise[turn & 1] : 0;
       if (sd > 0 && ml->n > 1) {
         double top = -99;
         for (int i = 0; i < ml->n; i++) { Board x = ml->b[i]; board_flip(&x); evaluate(&B, &x, o); double e = sd * gauss(&r) - equity(o); if (e > top) { top = e; pick = i; } }

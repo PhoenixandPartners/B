@@ -133,11 +133,12 @@ test('the strategy agrees with the strong player', () => {
   });
 });
 
-test('far behind, the two checkers on 20 stay put whatever is rolled', () => {
+test('far behind, the two back checkers stay back as a pair whatever is rolled', () => {
   const b = board(LESSONS.find((l) => l.key === 'race').steps[1].pos);
   for (let a = 1; a < 7; a++) for (let c = 1; c <= a; c++) {
-    const list = N.rank(b, 0, a, c, money, { plies: 1, keep: 99 }), stay = list.find((t) => t.board[19] === 2);
-    assert.ok(stay && list[0].eq - stay.eq < 0.005, `${a}-${c}: leaving is better`);
+    // On 20, or with 2-2 a step up on 18: still behind the checkers dark has to bring home.
+    const list = N.rank(b, 0, a, c, money, { plies: 1, keep: 99 }), pair = list.find((t) => t.board[19] === 2 || t.board[17] === 2);
+    assert.ok(pair && list[0].eq - pair.eq < 0.005, `${a}-${c}: breaking up is better`);
   }
 });
 

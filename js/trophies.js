@@ -27,7 +27,7 @@
     { key: 'scales', group: 'Skill and nerve', name: 'Against the dice', how: ['Win with luck half a point against you', 'Win with luck a full point against you'], goals: [0.5, 1], unit: 'luck', value: (f) => (f.won && f.luck !== null ? -f.luck : 0) },
     { key: 'seal', group: 'Skill and nerve', name: 'Fine play', how: ['Play a game with 85% accuracy', 'Play a game with 90% accuracy', 'Play a game with 95% accuracy'], goals: [85, 90, 95], unit: 'acc', value: (f) => (f.acc && f.n >= 12 && !f.helped ? f.acc : 0) },
     { key: 'compass', group: 'Skill and nerve', name: 'Grand tour', how: ['Beat three different opponents', 'Beat six', 'Beat all nine'], goals: [3, 6, 9], value: (f, b) => Object.keys(b.bots).length },
-    { key: 'crown', group: 'Skill and nerve', name: 'Giant slayer', how: ['Win a game against Caspian', 'Win a match to 3 or longer against him', 'Win a match to 7 or longer against him'], goals: [1, 2, 3], unit: 'tier', value: (f, b) => b.bots.caspian || 0 },
+    { key: 'crown', group: 'Skill and nerve', name: 'Giant slayer', how: ['Win a game against Caspian', 'Win a match to 3 or longer against Caspian', 'Win a match to 7 or longer against Caspian'], goals: [1, 2, 3], unit: 'tier', value: (f, b) => b.bots.caspian || 0 },
     { key: 'book', group: 'Curiosity', name: 'Scholar', how: ['Finish a lesson', 'Finish four lessons', 'Finish all the lessons'], goals: [1, 4, 8], value: (f, b) => b.lessons },
     { key: 'dice', group: 'Curiosity', name: 'Trust, but verify', how: ['Check the dice after a game'], goals: [1], value: (f, b) => b.checked },
   ];

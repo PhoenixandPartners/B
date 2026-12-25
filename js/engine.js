@@ -55,6 +55,9 @@
       if (!BG.Net) await script('net.js');
       else BG.Net.load(BG.BRAIN);
       onPage = true; started('page'); pump();
+      let known = 0; // the bear-off table, in bites, as js/worker.js does
+      const warm = () => { root.BG.Net.warm(++known); if (known < 15) setTimeout(warm, 200); };
+      setTimeout(warm, 2500);
     } catch (e) {
       const waiting = queue.splice(0);
       waiting.forEach((j) => j.reject(e));

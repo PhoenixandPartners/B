@@ -165,7 +165,7 @@
         {
           pos: [{ 20: 2, 13: 3, 8: 3, 6: 4, 5: 3 }, { 13: 3, 8: 3, 6: 5, 4: 2, 3: 2 }], say: 'Now you are 35 behind. Dark still has to pass your two checkers on 20. What is the plan?',
           ask: [{ t: 'Run for home', say: 'You would most likely lose that race. You need dark to slip up first.' }, { t: 'Wait for a chance to hit', ok: true }],
-          good: 'A hit is your way back. Wait on 20, build your home, and pounce if dark leaves a blot.',
+          good: 'A hit is your way back. Keep those two back as a pair, build your home, and pounce if dark leaves a blot.',
         },
         {
           pos: [{ 2: 1, 1: 1, off: 13 }, { 13: 2, 8: 4, 6: 5, 5: 2, 4: 2 }], dice: [3, 2], goal: 'any', show: '2/off 1/off', won: 2,

@@ -18,6 +18,11 @@ int choose(const int8_t *in, int d1, int d2, int plies, int8_t *out, int *nlegal
   }
   memcpy(out, &ML.b[bi], 50); return 0;
 }
+// How lucky a roll was for its player: best reply's static equity minus the average over all rolls.
+float luck(const int8_t *in, int d1, int d2) {
+  Board b, t; memcpy(&b, in, 50); t = b; board_flip(&t); Frame f; float v[NOUT], w[NOUT];
+  lookahead(&B, &b, &ML2, v); frame_set(&B, &t, &f); gen_moves(&ML, &b, d1, d2); best_move_from(&B, &f, &ML, NULL, w); return equity(w) - equity(v);
+}
 int legal(const int8_t *in, int d1, int d2, int8_t *out) { Board b; memcpy(&b, in, 50); gen_moves(&ML, &b, d1, d2); memcpy(out, ML.b, 50 * (size_t)ML.n); return ML.n; }
 void value(const int8_t *in, float *o) { Board b; memcpy(&b, in, 50); evaluate(&B, &b, o); }
 int lost(const int8_t *in) { return lost_points((const Board *)in); }
