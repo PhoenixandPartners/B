@@ -16,7 +16,7 @@
 
   class Play {
     constructor(app) {
-      this.app = app; this.run = 0; this.rev = null; this.practice = null; this.going = new Map(); this.pending = new Set(); this.m = null; this.sel = null; this.busy = false; this.shown = [167, 167];
+      this.app = app; this.run = 0; this.rev = null; this.practice = null; this.going = new Map(); this.pending = new Set(); this.queue = []; this.m = null; this.sel = null; this.busy = false; this.shown = [167, 167];
       this.view = new root.BG.Board($('board'), {
         lift: (i) => this.lift(i), tap: (i) => this.tap(i), drop: (a, b) => this.go(a, b), cancel: () => this.mark(), dice: () => this.tapDice(),
       });
