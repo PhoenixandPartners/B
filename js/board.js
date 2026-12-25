@@ -328,12 +328,12 @@
       });
     }
     label() {
-      const b = this.board, v = this.viewer, who = (p) => (p === v ? 'your' : 'opposing');
+      const b = this.board, v = this.viewer, me = this.mover === undefined ? v : this.mover, who = (p) => (p === me ? 'your' : 'opposing');
       this.keys.forEach((e, i) => {
         let t;
         if (i < 24) { const a = b[v * 25 + i], o = b[(1 - v) * 25 + 23 - i], n = a || o; t = `Point ${i + 1}, ${n ? `${n} ${who(a ? v : 1 - v)} checker${n > 1 ? 's' : ''}` : 'empty'}`; }
-        else if (i === 24) t = `Bar, ${b[v * 25 + 24]} your, ${b[(1 - v) * 25 + 24]} opposing`;
-        else t = `Borne off: you ${R.offCount(b, v)}, opponent ${R.offCount(b, 1 - v)}`;
+        else if (i === 24) t = `Bar, ${b[me * 25 + 24]} your, ${b[(1 - me) * 25 + 24]} opposing`;
+        else t = `Borne off: you ${R.offCount(b, me)}, opponent ${R.offCount(b, 1 - me)}`;
         e.setAttribute('aria-label', t);
       });
     }
@@ -345,7 +345,8 @@
     loc(p, i) { return i === 25 ? R.OFF : i === 24 ? R.BAR : p === this.viewer ? i : 23 - i; }
     hitTest(x, y) {
       const g = this.g, inX = (r) => x >= r.x && x < r.x + r.w;
-      if (x >= g.tray.x - 6 && x <= g.tray.x + g.tray.w + 14) return 25;
+      const right = g.tray.x > g.cx, edge = right ? g.tray.x - (g.right.x + g.right.w) : g.left.x - (g.tray.x + g.tray.w); // generous outwards, never over a point
+      if (x >= g.tray.x - (right ? edge : 14) && x <= g.tray.x + g.tray.w + (right ? 14 : edge)) return 25;
       if (inX(g.bar)) return 24;
       const f = inX(g.left) ? g.left : inX(g.right) ? g.right : null;
       if (!f) return null;
@@ -358,13 +359,13 @@
       let d = null, lastTap = 0;
       const pos = (e) => { const r = this.host.getBoundingClientRect(); return [(e.clientX - r.left) * (this.g.w / r.width), (e.clientY - r.top) * (this.g.h / r.height)]; };
       const drop = (cancel) => {
-        const { el, from, dests, x, y, p } = d;
-        el.classList.remove('held'); el.busy = false;
+        const { el, from, dests, x, y, p, far, touch } = d, home = this.spot(p, from);
+        el.classList.remove('held'); el.busy = false; this.dragging = false;
         let hit = null;
         if (!cancel) {
           const i = this.hitTest(x, y);
           hit = dests.find((q) => this.spot(p, q.to) === i) || null;
-          if (!hit) { // forgiving: nearest legal landing spot within a checker and a half
+          if (!hit && i !== home) { // forgiving: nearest legal landing spot within a checker and a half
             let bd = this.g.d * 1.5;
             for (const q of dests) { const n = this.stacks[p][this.key(q.to)].length, s = this.slot(p, this.key(q.to), n, n + 1), r = Math.hypot(s.x - x, s.y - y); if (r < bd) { bd = r; hit = q; } }
           }
@@ -372,7 +373,7 @@
         el.x = x; el.y = y;
         d = null;
         if (hit) this.on.drop(from, hit.to);
-        else { this.place([[p, this.key(from)]], 200); this.on.cancel && this.on.cancel(); }
+        else { this.place([[p, this.key(from)]], 200); this.on.cancel && this.on.cancel(); if (!cancel && far < (touch ? 18 : 11)) this.on.tap && this.on.tap(home); } // an unsteady tap is still a tap
       };
       this.host.addEventListener('pointerdown', (e) => {
         if (e.button || d || !this.g || e.target.closest('.center,.cube')) return;
@@ -390,10 +391,11 @@
           if (!l || !l.dests.length) { d.i = null; return; }
           const st = this.stacks[l.p][this.key(l.from)];
           Object.assign(d, l, { el: st[st.length - 1] });
-          d.el.busy = true; d.el.classList.add('held'); d.el.classList.remove('off'); d.el.style.zIndex = 80;
+          d.far = 0; this.dragging = true; d.el.busy = true; d.el.classList.add('held'); d.el.classList.remove('off'); d.el.style.zIndex = 80;
           this.select(l.p, l.from, l.dests);
           try { this.host.setPointerCapture(d.id); } catch (_) { /* pointer already gone */ }
         }
+        d.far = Math.max(d.far, Math.hypot(x - d.x0, y - d.y0));
         d.x = x; d.y = y - (d.touch ? this.g.d * 0.9 : 0);
         d.el.style.transform = `translate(${d.x}px,${d.y}px) scale(1.16)`;
       });

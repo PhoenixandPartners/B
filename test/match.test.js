@@ -142,3 +142,23 @@ test('the computer is told the position and the score, never the secret', () => 
   assert.ok(!JSON.stringify(m.ctx()).includes(m.s.secret.slice(0, 12)));
   assert.deepEqual(Object.keys(m.ctx()).sort(), ['away', 'crawford', 'cube', 'cubeOn', 'jacoby', 'length', 'owner']);
 });
+
+test('undo puts the dice back in the order they lay', () => {
+  const m = new Match({ length: 5 });
+  m.s.phase = 'roll'; m.s.turn = 0; m.setDice([4, 1]);
+  const small = m.legal().find((x) => x.die === 1);
+  m.play(small.from, small.to);
+  assert.deepStrictEqual(m.s.left, [4]);
+  m.undo();
+  assert.deepStrictEqual(m.s.left, [4, 1]);
+});
+
+test('hints and declined resignations are forgotten when the next game starts, where they should be', () => {
+  for (const [length, helped] of [[0, 0], [5, 1]]) { // in a match, help counts for the whole match
+    const m = new Match({ length });
+    m.open(); m.s.helped = 1; m.s.noResign = 1;
+    m.resign(0, 1); m.newGame();
+    assert.equal(m.s.noResign, 0);
+    assert.equal(m.s.helped, helped);
+  }
+});

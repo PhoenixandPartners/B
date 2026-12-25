@@ -287,3 +287,5 @@ th { text-align: left; font-weight: 600; color: var(--dim); } td, th { padding: 
 .accs { display: flex; align-items: flex-end; gap: 3px; height: 92px; } .accs i { flex: 1; max-width: 26px; border-radius: 4px 4px 0 0; background: var(--accent); }
 .roomy.reviewing.wide .gr { height: 84px; } .roomy.reviewing .rv-say { font-size: 16px; }
 @media (max-height: 350px) { .reviewing.wide #rv-graph { display: none; } .reviewing.wide .rv { gap: 6px; } .reviewing.wide .rv .btn { min-height: 40px; } .reviewing.wide #card { padding: 9px; } }
+.tall #card.over { padding: 9px 10px; } .tall #card.over .moves { gap: 4px; margin-top: 4px; } .tall #card.over .moves button:nth-child(3) { display: none; }
+@media (max-width: 350px) { .tall .plate { padding: 6px 9px; column-gap: 8px; } .tall .plate .score span, .tall #plate0 .pip span { display: none; } .tall .plate .pip b { font-size: 27px; min-width: 1.6em; } #sheet footer { padding-inline: 14px; gap: 8px; } #sheet footer .btn { padding: 0 8px; font-size: 15px; } }

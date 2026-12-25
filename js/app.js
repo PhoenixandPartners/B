@@ -129,12 +129,12 @@
       this.close();
       this.play.start(m);
     },
-    resume() { const s = Store.loadMatch(); if (!s) return this.home(); if (s.mode === 'bot') S.last.side = s.side || S.last.side; this.enter(new Match({ saved: s })); },
+    resume() { const s = Store.loadMatch(); if (!s) return this.home(); if (!s.side) s.side = S.last.side === 'dark' ? 'dark' : 'light'; this.enter(new Match({ saved: s })); },
     begin(o) {
       S.last = { ...S.last, ...o }; Store.set('last', S.last);
       const l = S.last, side = l.side === 'random' ? (Math.random() < 0.5 ? 'light' : 'dark') : l.side;
       const m = new Match({ mode: l.mode, level: l.mode === 'bot' ? l.level : null, length: +l.length, cubeOn: l.cube });
-      m.s.side = side; S.last.side = side; this.enter(m); S.last.side = l.side;
+      m.s.side = side; this.enter(m);
     },
     nextGame() { const m = this.play.m; this.close(); if (m.s.result.matchOver) return this.begin({}); m.newGame(); this.play.start(m); },
 
@@ -173,7 +173,12 @@
         <fieldset><legend>${mode === 'bot' ? 'Your checkers' : 'Player 1 has'}</legend>${pick('side', [['light', 'Light'], ['dark', 'Dark'], ['random', 'Surprise me']], l.side)}</fieldset>
         <label class="sw"><div>Doubling cube<small>Raise the stakes mid-game. Leave it off while you are learning.</small></div><input type="checkbox" name="cube" id="n-cube" ${l.cube ? 'checked' : ''}></label>
         ${mode === 'bot' ? `<label class="sw"><div>Coach<small>Speaks up before you make a serious mistake.</small></div><input type="checkbox" id="n-coach" ${S.coach !== 'off' ? 'checked' : ''}></label>` : ''}</form>`,
-      '<button class="btn pri fill" data-go="begin">Start</button>');
+      `${this.replaces()}<button class="btn pri fill" data-go="begin">Start</button>`);
+    },
+    replaces() { // starting over would end a match that is still going
+      const s = Store.loadMatch();
+      if (!s || (s.gameNo < 2 && s.log.length < 3)) return '';
+      return `<p class="dim" style="flex:1 1 100%">This replaces your ${s.length ? `match to ${s.length}` : 'game'} against ${s.mode === 'two' ? 'a friend' : esc(this.level(s.level).name)}, at ${s.score[s.you]}–${s.score[1 - s.you]}.</p>`;
     },
     startNew() {
       const f = $('new'), d = new FormData(f);
@@ -225,7 +230,7 @@
 
     menu() {
       const p = this.play, s = p.s, live = s.phase !== 'over' && s.phase !== 'opening' && !p.rev;
-      const canQuit = live && !p.busy && p.human(s.phase === 'double' ? 1 - s.turn : s.turn);
+      const canQuit = live;
       this.open('Menu', `<div style="display:grid;gap:8px">
         <button class="btn" data-go="dice">Dice record</button><button class="btn" data-go="boards">Boards and checkers</button><button class="btn" data-go="settings">Settings</button><button class="btn" data-go="rules">Rules</button>
         ${document.fullscreenEnabled ? `<button class="btn" data-go="full">${document.fullscreenElement ? 'Leave full screen' : 'Full screen'}</button>` : ''}
@@ -236,8 +241,9 @@
       try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape').catch(() => {}); } } catch (_) { /* not allowed here */ }
     },
     async resign(sure) {
-      const p = this.play, s = p.s, me = s.phase === 'double' ? 1 - s.turn : s.turn;
-      if (sure) { this.close(); if (s.phase === 'double') { p.m.drop(); } else p.m.resign(me, this.giveUp); p.run++; p.busy = false; return p.advance(); }
+      const p = this.play, s = p.s, me = sure ? this.quitter : s.mode === 'bot' ? s.you : s.phase === 'double' ? 1 - s.turn : s.turn; // whoever opened the question is the one resigning, even if the turn has passed since
+      this.quitter = me;
+      if (sure) { this.close(); if (s.phase === 'over' || s.phase === 'opening') return; if (s.phase === 'double' && s.turn !== me) p.m.drop(); else p.m.resign(me, this.giveUp); p.busy = false; return p.advance(); }
       let kind = 1;
       if (s.phase !== 'double' && !R.offCount(p.m.board, me)) { const o = await Engine.urgent('evaluate', p.m.board, me).catch(() => null); if (o && o[3] > 0.5) kind = 2; }
       this.giveUp = kind;
@@ -300,7 +306,7 @@
       if (a.medal) items.push(`<li>${medal(a.medal.bot, 64, a.medal.tier)}<div><b>${esc(who.name)}, ${a.medal.tier}</b><small>${a.medal.tier === 'bronze' ? 'You beat them in a game' : a.medal.tier === 'silver' ? 'You beat them in a match' : 'You beat them in a long match'}</small></div></li>`);
       if (prize) items.push(`<li><canvas data-pair="${prize.key}" style="width:84px;height:52px"></canvas><div><b>You won ${esc(prize.name)}</b><button class="btn slim" data-use="${prize.key}">Play with them</button></div></li>`);
       for (const x of a.fresh) items.push(`<li>${medal(x.key, 64, x.tier)}<div><b>${esc(x.name)}</b><small>${esc(x.how)}</small></div></li>`);
-      const rate = a.rating !== null && a.rating !== undefined ? `<p>Your rating is now <b>${Math.round(Store.book.rating)}</b> (${a.rating >= 0 ? '+' : '−'}${Math.abs(a.rating).toFixed(1)}).</p>` : '';
+      const rate = s.helped && a.rating === null ? '<p class="dim">You used hints, so your rating stays as it was.</p>' : a.rating !== null && a.rating !== undefined ? `<p>Your rating is now <b>${Math.round(Store.book.rating)}</b> (${a.rating >= 0 ? '+' : '−'}${Math.abs(a.rating).toFixed(1)}).</p>` : '';
       box.innerHTML = `${items.length ? `<span class="lab">${items.length > 1 ? 'New trophies' : 'New trophy'}</span><ul class="won">${items.join('')}</ul>` : ''}${rate}`;
       paintMedals(box); box.querySelectorAll('[data-pair]').forEach((c) => this.pair(c, c.dataset.pair));
       if (items.length && s.result.cheer !== items.length) { s.result.cheer = items.length; setTimeout(() => Sound.play('win', 0.6), 700); }

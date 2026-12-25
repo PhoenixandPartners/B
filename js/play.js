@@ -21,7 +21,12 @@
         lift: (i) => this.lift(i), tap: (i) => this.tap(i), drop: (a, b) => this.go(a, b), cancel: () => this.mark(), dice: () => this.tapDice(),
       });
       this.view.sound = this.noise = (n, v) => { Sound.play(n, v); if (S.buzz && n !== 'shake' && navigator.vibrate && this.touched) navigator.vibrate(n === 'hit' ? 18 : 7); };
-      this.view.repaint = () => { if (this.rev && !this.practice) this.rev.draw(false); else if (this.m) this.mark(); };
+      this.view.repaint = () => {
+        if (this.rev && !this.practice) return this.rev.draw(false);
+        if (!this.m) return;
+        this.mark();
+        if (this.hinted && $('card').querySelector('[data-do=hint-play]')) this.view.arrows(this.s.turn, unpack(this.s.start), this.hinted.top[this.hintAt || 0].s);
+      };
       addEventListener('pointerdown', (e) => { this.touched = e.pointerType === 'touch'; Sound.wake(); }, { passive: true });
       $('c-main').onclick = () => this.main(); $('c-undo').onclick = () => this.undo(); $('c-alt').onclick = () => this.alt();
       $('card').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) this.cardAction(b.dataset.do, b); });
@@ -48,11 +53,13 @@
 
     // ---- life cycle
     start(m) {
-      this.run++; this.m = m; this.rev = null; this.practice = null; this.sel = null; this.busy = false; this.auto = false; this.hinted = null; this.tip = '';
+      this.run++; this.m = m; this.rev = null; this.practice = null; this.sel = null; this.busy = false; this.auto = false; this.hinted = null; this.tip = ''; this.offer = 0; this.ended = 0;
       const v = this.view, s = m.s;
+      if (s.phase === 'move' && !this.human(s.turn)) while (m.undo()); // left while the computer was moving: it plays the turn again from the start
+      this.card('');
       v.speed = this.speed; v.sound = this.noise;
       v.viewer = this.viewerFor(s);
-      v.setSides(S.last.side === 'dark' ? [1, 0] : [0, 1]);
+      v.setSides(s.side === 'dark' ? [1, 0] : [0, 1]);
       v.clearDice(); v.clearArrows(); v.clearMarks(); this.note('');
       v.show(m.board, { glide: true });
       v.setCube({ show: s.cubeOn && s.length !== 1 && !s.crawford, value: s.phase === 'double' ? s.cube * 2 : s.cube, owner: s.phase === 'double' ? -1 : s.owner, offer: s.phase === 'double' });
@@ -65,8 +72,8 @@
     viewerFor(s) { return s.mode === 'two' ? (S.flip && s.turn >= 0 ? s.turn : 0) : s.you; }
 
     async advance() {
-      const run = this.run, s = this.s, v = this.view;
-      this.save(); this.sel = null;
+      const run = ++this.run, s = this.s, v = this.view; // whatever was still under way belongs to an earlier moment
+      this.save(); this.sel = null; this.queue = [];
       if (s.phase === 'double' && this.human(1 - s.turn)) this.auto = false; // a double is always the player's own decision
       this.refresh();
       if (s.phase === 'opening') return this.opening(run);
@@ -173,7 +180,7 @@
     }
     tap(i) {
       if (this.rev && !this.practice) return;
-      if (!this.active()) { if (this.busy) this.queued = i; return; }
+      if (!this.active()) { if (this.busy && this.queue.length < 8) this.queue.push(i); return; } // quick fingers: taps wait their turn
       const p = this.s.turn, loc = this.view.loc(p, i);
       if (this.sel !== null) {
         const ds = this.m.destinations(this.sel);
@@ -184,7 +191,9 @@
         if (S.moves === 'onetap') return this.quick(loc);
         this.sel = loc; Sound.play('tick'); this.mark();
         const ds = this.m.destinations(loc);
-        this.say(`Selected. Can go to ${ds.map((d) => (d.to === R.OFF ? 'off' : d.to + 1)).join(', ')}`);
+        this.say(`Selected. Can go to ${ds.map((d) => (d.to === R.OFF ? 'off' : this.view.spot(p, d.to) + 1)).join(', ')}`);
+        const at = document.activeElement; // by keyboard: on to where it can go
+        if (at && at.parentElement === this.view.hot && at.matches(':focus-visible')) this.view.keys[this.view.spot(p, ds[0].to)].focus();
       } else { this.sel = null; this.mark(); }
     }
     quick(loc) {
@@ -196,19 +205,20 @@
       const run = this.run, p = this.s.turn, v = this.view;
       if (!this.active()) return this.mark();
       const steps = this.m.play(from, to);
-      this.sel = null; this.busy = true; this.queued = null;
+      this.sel = null; this.busy = true;
       v.clearMarks(); v.clearArrows(); this.save(); this.center();
       for (const [i, x] of steps.entries()) { await v.move(p, x, { from: i === 0 }); if (run !== this.run) return; }
       v.useDice(p, this.s.left);
       this.busy = false;
       this.say(R.notation(steps));
       this.refresh();
-      const q = this.queued; this.queued = null;
-      if (this.m.canFinishTurn()) { if (!S.confirm) this.humanMove(run); } else if (q !== null && q !== undefined) this.tap(q);
+      if (this.m.canFinishTurn()) { this.queue = []; if (!S.confirm) this.humanMove(run); return; }
+      while (this.queue.length && this.active()) this.tap(this.queue.shift());
+      if (this.active()) this.focusBoard();
     }
     undo() {
       if (!this.active() || !this.m.undo()) return;
-      this.sel = null; this.tip = '';
+      this.sel = null; this.tip = ''; this.hinted = null; this.queue = [];
       this.view.show(this.m.board, { glide: true });
       this.view.useDice(this.s.turn, this.s.left);
       this.view.clearArrows();
@@ -219,14 +229,16 @@
       if (this.active() && this.m.canFinishTurn()) return this.done();
       if (this.active() && this.m.swapDice()) { this.view.useDice(this.s.turn, this.s.left); Sound.play('tick'); this.mark(); }
     }
+    // The second half of a double click must not land on the button that has just taken this one's place.
+    get early() { return Date.now() - this.ended < 400; }
     main() {
       const s = this.s;
-      if (this.busy) return;
+      if (this.busy || this.early) return;
       if (s.phase === 'roll') this.roll(); else if (s.phase === 'move') this.done(); else if (s.phase === 'double') this.answer(true);
     }
     alt() {
       const s = this.s;
-      if (this.busy) return;
+      if (this.busy || this.early) return;
       if (s.phase === 'double') this.answer(false); else if (s.phase === 'roll' && this.m.canDouble()) this.double();
     }
     async done() {
@@ -240,7 +252,7 @@
         this.busy = false;
         if (a && a.err >= (S.coach === 'blunders' ? BLUNDER : MISTAKE)) {
           this.tip = s.board; this.hinted = a;
-          this.card(`<h3>${a.err >= BLUNDER ? 'Wait, there is something better' : 'A better move exists'}</h3><p>Yours costs about ${cost(a.err)} points on average.</p><div class="row"><button class="btn slim pri" data-do="coach-show">Show me</button><button class="btn slim" data-do="coach-keep">Keep mine</button></div>`);
+          this.card(`<h3>${a.err >= BLUNDER ? 'Wait, there is something better' : 'A better move exists'}</h3><p>Yours costs about ${cost(a.err)} points on average.${s.helped ? '' : ' Seeing it counts as using a hint.'}</p><div class="row"><button class="btn slim pri" data-do="coach-show">Show me</button><button class="btn slim" data-do="coach-keep">Keep mine</button></div>`);
           this.center();
           return;
         }
@@ -249,7 +261,7 @@
     }
     commit() {
       const s = this.s, p = s.turn, v = this.view;
-      this.tip = ''; this.hinted = null;
+      this.tip = ''; this.hinted = null; this.ended = Date.now();
       v.clearArrows(); v.clearMarks();
       this.m.endTurn();
       const rec = s.log[s.log.length - 1];
@@ -270,7 +282,7 @@
       this.save(); this.center(); this.study(s, s.log[s.log.length - 1]);
       this.say(`${this.verb(s.turn, 'double', 'doubles')} to ${s.cube * 2}`);
       await this.pause(500); if (run !== this.run) return;
-      this.busy = false; this.advance();
+      this.busy = false; this.ended = Date.now(); this.advance();
     }
     answer(yes) {
       const s = this.s, who = 1 - s.turn;
@@ -291,9 +303,9 @@
         const o = await this.engine('evaluate', b, p); if (run !== this.run) return;
         const kind = o[0] > 0.0008 ? 0 : o[3] < 0.002 ? 1 : o[3] > 0.998 && o[4] < 0.002 ? 2 : 0;
         if (kind) {
-          s.noResign = 1; this.offer = kind;
+          this.offer = kind;
           if (this.auto) { this.note(`${this.name(p)} resigns`); await wait(1100); if (run !== this.run) return; this.note(''); return this.cardAction('resign-ok'); }
-          const pts = kind * s.cube;
+          const pts = s.jacoby && !s.length && s.cube === 1 ? 1 : kind * s.cube;
           this.card(`<h3>${esc(this.name(p))} resigns</h3><p>${plural(pts, 'point')} to you.</p><div class="row"><button class="btn slim pri" data-do="resign-ok">Accept</button><button class="btn slim" data-do="resign-no">Play on</button></div>`);
           return;
         }
@@ -367,8 +379,8 @@
       if (!s || this.busy || this.rev || !this.human(s.phase === 'double' ? 1 - s.turn : s.turn)) return;
       if (this.hinted && s.phase === 'move') { this.hinted = null; this.view.clearArrows(); this.card(''); this.refresh(); return; }
       if (s.mode === 'bot' && !s.helped && !this.hinted) {
-        if (sure !== true && s.length >= 3) return this.card(`<h3>Use hints?</h3><p>You can still win, but this match will no longer count for silver, gold or your rating.</p><div class="row"><button class="btn slim" data-do="hint-ok">Show hint</button><button class="btn slim pri" data-do="hint-no">No thanks</button></div>`);
-        s.helped = 1; this.save();
+        if (sure !== true && !s.hintOk) return this.card(`<h3>Use hints?</h3><p>${s.length >= 3 ? 'You can still win, but this match will no longer count for silver, gold or your rating.' : s.length ? 'This match will no longer change your rating.' : 'Games in which you use them do not change your rating.'}</p><div class="row"><button class="btn slim" data-do="hint-ok">Show hint</button><button class="btn slim pri" data-do="hint-no">No thanks</button></div>`);
+        s.helped = 1; s.hintOk = 1; this.save();
       }
       const c = this.m.ctx();
       if (s.phase === 'move') {
@@ -406,18 +418,31 @@
       if (a === 'hint-ok') return this.hint(true);
       if (a === 'hint-no') { this.card(''); return this.refresh(); }
       if (a.startsWith('hint-') && this.hinted) return a === 'hint-play' ? this.playHint(this.hintAt || 0) : this.pickHint(+a.slice(5));
-      if (a === 'coach-show') { this.s.helped = 1; while (this.m.undo()); this.view.show(this.m.board, { glide: true }); this.view.useDice(this.s.turn, this.s.left); this.refresh(); return this.pickHint(0); }
+      if (a === 'coach-show') { const h = this.hinted; this.s.helped = 1; this.s.hintOk = 1; while (this.m.undo()); this.view.show(this.m.board, { glide: true }); this.view.useDice(this.s.turn, this.s.left); this.hinted = h; this.refresh(); return this.pickHint(0); }
       if (a === 'coach-keep') return this.commit();
       if (a === 'resign-ok') { this.m.resign(this.s.turn, this.offer); return this.advance(); }
-      if (a === 'resign-no') { this.card(''); return this.advance(); }
-      if (a === 'auto') { this.auto = !this.auto; this.refresh(); if (this.auto && !this.busy) this.advance(); return; }
+      if (a === 'resign-no') { this.s.noResign = 1; this.card(''); return this.advance(); }
+      if (a === 'auto') { const s = this.s; this.auto = !this.auto; this.refresh(); if (this.auto && !this.busy && s.phase !== 'over' && this.human(s.phase === 'double' ? 1 - s.turn : s.turn)) this.advance(); return; } // on the computer's turn it simply finishes that first
       if (a === 'next-game') return this.app.nextGame();
       if (a === 'result') return this.app.result();
       if (a.startsWith('rev-') && this.rev) return this.rev.action(a.slice(4), b);
     }
 
     // ---- drawing the current state
-    refresh() { this.plates(); this.center(); this.mark(); this.info(); this.app.tools(); }
+    refresh() {
+      const s = this.s, mover = s.mode === 'two' && s.turn >= 0 ? s.turn : this.view.viewer;
+      if (this.view.mover !== mover) { this.view.mover = mover; this.view.label(); }
+      this.plates(); this.center(); this.mark(); this.info(); this.app.tools();
+      if (this.lost && !this.busy) this.focusBoard(true);
+    }
+    // Keyboard players keep their place: from a button that has gone to the board, and from move to move.
+    focusBoard(from) {
+      const at = document.activeElement;
+      if (!from && !(at && at.parentElement === this.view.hot)) return;
+      const k = this.view.keys.find((b) => b.tabIndex === 0), main = $('c-main');
+      const to = main.hidden ? k : main;
+      if (to) { this.lost = false; to.focus({ preventScroll: true }); }
+    }
     mark() {
       const v = this.view, s = this.s;
       if (!v.g || (this.rev && !this.practice)) return;
@@ -438,6 +463,8 @@
       const on = !this.busy && (!this.rev || this.practice) && !this.auto && s.turn >= 0 && this.human(who);
       const done = on && s.phase === 'move' && this.m.canFinishTurn() && s.steps.length;
       const text = !on ? '' : s.phase === 'roll' ? 'Roll' : done ? 'Done' : s.phase === 'double' ? 'Take' : '';
+      const at = document.activeElement;
+      if (at && at.parentElement === C) this.lost = true; // its button may be about to go: refresh() finds the focus a new place
       main.hidden = !text; if (text) main.textContent = text;
       main.classList.toggle('ready', text === 'Roll');
       un.hidden = !(on && s.phase === 'move' && s.steps.length);
@@ -472,6 +499,7 @@
     }
     info() { // the card beside or below the board when nothing else needs it
       const s = this.s, c = $('card');
+      if (s.phase === 'over' && !this.rev) return this.card('<div class="row" style="margin:0"><button class="btn slim pri" data-do="result">See result</button></div>');
       if (this.hinted || this.rev || this.practice || c.querySelector('[data-do^=resign],[data-do^=coach],[data-do=hint-ok]')) return;
       const l = this.lastMove, mine = s.turn >= 0 && this.human(s.phase === 'double' ? 1 - s.turn : s.turn);
       if (s.phase === 'double' && mine) return this.card(`<h3>${esc(this.verb(s.turn, 'double', 'doubles'))} to ${s.cube * 2}</h3><p>Take, and the game is worth ${s.cube * 2}. Drop, and you lose ${plural(s.cube, 'point')} now.</p>`);
@@ -485,8 +513,7 @@
     // ---- the end of a game
     async over(run) {
       const s = this.s, r = s.result, won = this.name(r.winner) === 'You' || s.mode === 'two';
-      this.auto = false; this.view.setCube({ offer: false });
-      this.card('<div class="row" style="margin:0"><button class="btn slim pri" data-do="result">See result</button></div>');
+      this.auto = false; this.view.setCube({ offer: false }); this.info();
       const fresh = !r.saved;
       if (fresh) {
         r.saved = 1; r.at = Date.now();
@@ -508,6 +535,7 @@
       const k = e.key.toLowerCase();
       if (this.rev && !this.practice) { if (this.rev.key(k, e)) e.preventDefault(); return; }
       const b = e.target.closest && e.target.closest('button'), onButton = b && !(b.parentElement === this.view.hot && !$('c-main').hidden); // a point tapped earlier must not swallow Roll and Done
+      if (this.view.dragging) return;
       if ((k === ' ' || k === 'enter') && !onButton) { if (!$('c-main').hidden) this.main(); }
       else if (k === 'u' || k === 'backspace') this.undo();
       else if (k === 'h') this.hint();

@@ -65,9 +65,28 @@ async function review(page) {
   return bad;
 }
 
+// Closing the page while the computer is moving must not spoil the match.
+async function interrupted(base) {
+  const browser = await pw.chromium.launch(), page = await browser.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await page.evaluate(() => { localStorage.setItem('backgammon.v2.settings', JSON.stringify({ speed: 'slow' })); });
+  await page.reload();
+  await page.evaluate(() => {
+    const m = new BG.Match({ mode: 'bot', level: 'mei', length: 5 });
+    m.s.log = [{ t: 'open', p: 1, tries: [[1, 2]] }]; m.s.phase = 'roll'; m.s.turn = 1; m.setDice([6, 3]);
+    BG.App.enter(m);
+  });
+  await page.waitForFunction(() => BG.App.play.s.steps.length === 1, null, { timeout: 15000 });
+  await page.reload();
+  await page.waitForFunction(() => BG.App.play.m && BG.App.play.s.turn === 0, null, { timeout: 15000 }).catch(() => errors.push('the computer never finished its turn'));
+  await browser.close();
+  return { size: 'reload during the computer’s move', games: 1, moves: 1, errors };
+}
+
 const server = http.createServer((q, r) => fs.readFile(path.join(ROOT, q.url === '/' ? 'index.html' : decodeURIComponent(q.url.split('?')[0])), (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': TYPES[path.extname(q.url)] || 'text/html' }); r.end(d); }));
 server.listen(0, async () => {
-  const base = `http://localhost:${server.address().port}/`, out = await Promise.all([[844, 390, false], [390, 844, true], [1280, 800, false]].map((a) => play(base, ...a)));
+  const base = `http://localhost:${server.address().port}/`, out = await Promise.all([...[[844, 390, false], [390, 844, true], [1280, 800, false]].map((a) => play(base, ...a)), interrupted(base)]);
   server.close();
   for (const r of out) console.log(`${r.errors.length ? 'FAIL' : 'ok  '} ${r.size}: ${r.games} game(s), ${r.moves} moves`, ...r.errors);
   process.exit(out.some((r) => r.errors.length) ? 1 : 0);

@@ -31,8 +31,9 @@
       if (s.crawford) s.crawfordDone = true;
       Object.assign(s, {
         phase: 'opening', turn: -1, cube: 1, owner: -1, secret, print: D.fingerprint(secret), rollNo: 0,
-        dice: null, left: [], steps: [], log: [], result: null, rolls: [],
+        dice: null, left: [], steps: [], log: [], result: null, rolls: [], passed: false, noResign: 0,
       });
+      if (!s.length) s.helped = 0; // in unlimited play every game counts on its own
       this.setBoard(R.startBoard());
       s.start = s.board;
     }
@@ -104,11 +105,11 @@
     play(from, to) {
       const d = this.destinations(from).find((x) => x.to === to);
       if (!d) throw new Error('That move is not legal.');
-      const s = this.s, b = R.clone(this.board), g = s.steps.length ? s.steps[s.steps.length - 1].g + 1 : 0;
+      const s = this.s, was = s.left.slice(), b = R.clone(this.board), g = s.steps.length ? s.steps[s.steps.length - 1].g + 1 : 0;
       for (const m of d.steps) {
         R.applyTo(b, s.turn, m.from, m.to);
         s.left = R.without(s.left, m.die);
-        s.steps.push({ ...m, g });
+        s.steps.push({ ...m, g, was });
       }
       this.setBoard(b);
       return d.steps;
@@ -122,7 +123,7 @@
       const b = unpack(s.start);
       for (const m of keep) R.applyTo(b, s.turn, m.from, m.to);
       s.steps = keep;
-      s.left = gone.map((m) => m.die).concat(s.left);
+      s.left = gone[0].was || gone.map((m) => m.die).concat(s.left); // the dice as they lay before
       this.setBoard(b);
       return true;
     }
