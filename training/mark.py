@@ -1,5 +1,5 @@
 # LIB=./lib.so python3 mark.py <plies> <brain.bin> ref1.bin [ref2.bin ...] : average error on the exam from refset.py
-import ctypes, os, struct, sys, numpy as np
+import ctypes, os, struct, sys, time, numpy as np
 L = ctypes.CDLL(os.environ['LIB']); assert L.load(sys.argv[2].encode()); L.bear(); plies = int(sys.argv[1]); loss = []; race = []; out = ctypes.create_string_buffer(50); k = ctypes.c_int(); rf = np.zeros(1, 'u1')
 for fn in sys.argv[3:]:
     d = open(fn, 'rb').read(); at = 0

@@ -336,7 +336,11 @@ static inline void forward(const Net *n, const Sparse *s, float *restrict hid, f
   }
 }
 #define MAXH 512
-typedef struct { Net contact, race; } Brain;
+// A tiny net on the plain inputs that throws out poor plays before the full net looks:
+// one hidden layer, linear outputs for win, all gammons won, all gammons lost.
+#define PH 32
+typedef struct { int h; float *w1, *b1, *w2, b2[3], *rows, *b1c; } Pruner;
+typedef struct { Net contact, race; Pruner prune; } Brain;
 
 static inline void sane(const Board *b, float *o) {  // impossible outcomes are exactly zero
   if (count_checkers(b->p[0]) < 15) o[1] = o[2] = 0;
@@ -355,9 +359,9 @@ static inline void flip_out(const float *o, float *r) { r[0] = 1 - o[0]; r[1] = 
 #define ROW_PIPS (52 * 16)
 #define NNUM (6 + 2 * NX)
 #define NROWS (ROW_PIPS + NNUM)
-static void net_rows(Net *n) {
-  int H = n->h; n->rows = fzeros((size_t)NROWS * H); n->b1c = fzeros(H);
-#define ADD(row, in, val) do { float v_ = (val); int i_ = (in); if (v_ != 0 && i_ < n->nin) for (int j = 0; j < H; j++) n->rows[(size_t)(row) * H + j] += v_ * n->w1[(size_t)i_ * H + j]; } while (0)
+static void build_rows(int nin, int H, const float *w1, const float *b1, float **rows, float **b1c) {
+  float *R = *rows = fzeros((size_t)NROWS * H); *b1c = fzeros(H);
+#define ADD(row, in, val) do { float v_ = (val); int i_ = (in); if (v_ != 0 && i_ < nin) for (int j = 0; j < H; j++) R[(size_t)(row) * H + j] += v_ * w1[(size_t)i_ * H + j]; } while (0)
   for (int side = 0; side < 2; side++) {
     int base = side * SIDE_IN, g = 2 * SIDE_IN + 1 - side;
     for (int c = 1; c < 16; c++) {
@@ -369,9 +373,10 @@ static void net_rows(Net *n) {
     ADD(ROW_PIPS + 2 + side, g + 3, 1 / 6.f); ADD(ROW_PIPS + 4 + side, g + 5, 1 / 24.f);
     for (int t = 0; t < NX; t++) ADD(ROW_PIPS + 6 + side * NX + t, NBASE + side * NX + t, 1);
   }
-  for (int j = 0; j < H; j++) n->b1c[j] = n->b1[j] + n->w1[(size_t)(2 * SIDE_IN + 7) * H + j];
+  for (int j = 0; j < H; j++) (*b1c)[j] = b1[j] + w1[(size_t)(2 * SIDE_IN + 7) * H + j];
 }
-typedef struct { const Net *net; int8_t cell[64] __attribute__((aligned(64))); float num[32] __attribute__((aligned(64))); float acc[MAXH] __attribute__((aligned(64))); } Frame;
+static void net_rows(Net *n) { build_rows(n->nin, n->h, n->w1, n->b1, &n->rows, &n->b1c); }
+typedef struct { const Net *net; int8_t cell[64] __attribute__((aligned(64))); float num[32] __attribute__((aligned(64))); float acc[MAXH] __attribute__((aligned(64))), pacc[PH] __attribute__((aligned(64))); } Frame;
 static inline void features(const Board *b, int bk0, int bk1, int tact, int8_t *cell, float *num) {
   memcpy(cell, b, 50);
   for (int s = 0; s < 2; s++) {
@@ -429,6 +434,17 @@ static inline void frame_set(const Brain *br, const Board *b, Frame *f) {
   for (int c = 0; c < 52; c++) if (f->cell[c]) { row[k] = c * 16 + f->cell[c]; val[k++] = 1; }
   for (int i = 0, m = tact ? NNUM : 6; i < m; i++) { row[k] = ROW_PIPS + i; val[k++] = f->num[i]; }
   add_rows(n, n->b1c, f->acc, row, val, k);
+  const Pruner *p = &br->prune;
+  if (p->h && n == &br->contact) { memcpy(f->pacc, p->b1c, PH * 4); for (int i = 0; i < k; i++) if (row[i] < ROW_PIPS + 6) { const float *w = p->rows + row[i] * PH; for (int j = 0; j < PH; j++) f->pacc[j] += val[i] * w[j]; } }
+}
+// Cheap equity guess for a successor, for the player on roll there.
+static inline float prune_guess(const Pruner *p, const Frame *f, const Board *b) {
+  int8_t cell[64] __attribute__((aligned(64))); float num[32], h[PH] __attribute__((aligned(64))), o[3];
+  features(b, back_checker(b->p[0]), back_checker(b->p[1]), 0, cell, num); memcpy(h, f->pacc, sizeof h);
+  for (int c = 0; c < 52; c++) if (cell[c] != f->cell[c]) { const float *x = p->rows + (c * 16 + cell[c]) * PH, *y = p->rows + (c * 16 + f->cell[c]) * PH; for (int j = 0; j < PH; j++) h[j] += x[j] - y[j]; }
+  for (int i = 0; i < 6; i++) { float d = num[i] - f->num[i]; if (d != 0) { const float *w = p->rows + (ROW_PIPS + i) * PH; for (int j = 0; j < PH; j++) h[j] += d * w[j]; } }
+  for (int q = 0; q < 3; q++) { float a = p->b2[q]; const float *w = p->w2 + q * PH; for (int j = 0; j < PH; j++) a += h[j] > 0 ? h[j] * w[j] : 0; o[q] = a; }
+  return 2 * o[0] - 1 + o[1] - o[2];
 }
 // Value for the player on roll.
 static inline void evaluate(const Brain *br, const Board *b, float *out) {
@@ -469,8 +485,17 @@ static inline void evaluate_from(const Brain *br, const Frame *f, const Board *b
 // Best move by static evaluation; returns index into ml and mover's equity.
 // `f`, if given, holds the position before the move as the opponent will see it.
 static inline int best_move_from(const Brain *br, const Frame *f, MoveList *ml, float *eq, float *outs) {
-  int bi = 0; float be = -99;
+  int bi = 0, keep = 5 + ml->n / 16; float be = -99, guess[MAXMOVES], cut = 1e9;
+  if (f && br->prune.h && f->net == &br->contact && ml->n > keep + 2) {
+    float low[MAXMOVES / 16 + 8]; int m = 0;  // the `keep` smallest guesses, sorted
+    for (int i = 0; i < ml->n; i++) {
+      Board c = ml->b[i]; board_flip(&c); float g = guess[i] = back_checker(c.p[0]) < 0 ? -99 : prune_guess(&br->prune, f, &c);
+      if (m < keep || g < low[m - 1]) { int k = m < keep ? m++ : m - 1; while (k > 0 && low[k - 1] > g) { low[k] = low[k - 1]; k--; } low[k] = g; }
+    }
+    cut = low[m - 1];
+  }
   for (int i = 0; i < ml->n; i++) {
+    if (cut < 1e8 && guess[i] > cut) continue;
     Board c = ml->b[i]; float o[NOUT];
     board_flip(&c); if (f) evaluate_from(br, f, &c, o); else evaluate(br, &c, o);
     float e = -equity(o);
@@ -504,6 +529,14 @@ static int net_io(FILE *f, Net *n, int wr) {
   if (!wr) net_rows(n);
   return 1;
 }
-static int brain_save(const char *fn, Brain *b) { FILE *f = fopen(fn, "wb"); if (!f) return 0; int ok = net_io(f, &b->contact, 1) && net_io(f, &b->race, 1); fclose(f); return ok; }
-static int brain_load(const char *fn, Brain *b) { FILE *f = fopen(fn, "rb"); if (!f) return 0; int ok = net_io(f, &b->contact, 0) && net_io(f, &b->race, 0); fclose(f); return ok; }
+static int prune_io(FILE *f, Pruner *p, int wr) {
+  int hd[3] = {-NBASE, PH, 0};
+  if (wr) { if (!p->h) return 1; IO(hd, 3); }
+  else { p->h = 0; if (fread(hd, 4, 3, f) != 3) return 1; if (hd[0] != -NBASE || hd[1] != PH) return 0; p->h = PH; p->w1 = fzeros(NBASE * PH); p->b1 = fzeros(PH); p->w2 = fzeros(3 * PH); }
+  IO(p->w1, NBASE * PH); IO(p->b1, PH); IO(p->w2, 3 * PH); IO(p->b2, 3);
+  if (!wr) build_rows(NBASE, PH, p->w1, p->b1, &p->rows, &p->b1c);
+  return 1;
+}
+static int brain_save(const char *fn, Brain *b) { FILE *f = fopen(fn, "wb"); if (!f) return 0; int ok = net_io(f, &b->contact, 1) && net_io(f, &b->race, 1) && prune_io(f, &b->prune, 1); fclose(f); return ok; }
+static int brain_load(const char *fn, Brain *b) { FILE *f = fopen(fn, "rb"); if (!f) return 0; int ok = net_io(f, &b->contact, 0) && net_io(f, &b->race, 0) && prune_io(f, &b->prune, 0); fclose(f); return ok; }
 #endif

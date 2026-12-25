@@ -62,7 +62,7 @@
   // a move only touches the rows of the cells it changed. Cells 0..49 are the
   // board as the network sees it (opponent first), 50 and 51 the checkers off.
   const ROW_PIPS = 52 * 16, ROW_MADE = ROW_PIPS + 2, ROW_BACK = ROW_PIPS + 4, ROW_TACT = ROW_PIPS + 6, NROWS = ROW_TACT + 2 * NX;
-  let contactNet = null, raceNet = null;
+  let contactNet = null, raceNet = null, pruner = null;
 
   function bytesOf(text) {
     if (typeof atob === 'function') { const s = atob(text), u = new Uint8Array(s.length); for (let i = 0; i < u.length; i++) u[i] = s.charCodeAt(i); return u; }
@@ -79,9 +79,7 @@
       for (let r = 0; r < rows; r++) { const s = f32(); for (let c = 0; c < cols; c++, at += 2) a[r * cols + c] = s * view.getInt16(at, true); }
       return a;
     };
-    const readNet = () => {
-      const nin = i32(), H = i32(), M = i32();
-      const w1 = packed(nin, H), b1 = floats(H), wm = packed(H, M), bm = floats(M), w2 = packed(5, M), b2 = floats(5);
+    const unpackRows = (nin, H, w1, b1) => {
       const rows = new Float32Array(NROWS * H);
       const add = (row, input, v) => { if (v && input < nin) for (let j = 0; j < H; j++) rows[row * H + j] += v * w1[input * H + j]; };
       for (let side = 0; side < 2; side++) {
@@ -103,9 +101,17 @@
         for (let t = 0; t < NX; t++) add(ROW_TACT + side * NX + t, NBASE + side * NX + t, 1);
       }
       for (let j = 0; j < H; j++) b1[j] += w1[(2 * SIDE_IN + 7) * H + j]; // the constant input
-      return { H, M, rows, b1, wm, bm, w2, b2, tactics: nin > NBASE };
+      return rows;
+    };
+    const readNet = () => {
+      const nin = i32(), H = i32(), M = i32();
+      const w1 = packed(nin, H), b1 = floats(H), wm = packed(H, M), bm = floats(M), w2 = packed(5, M), b2 = floats(5);
+      return { H, M, rows: unpackRows(nin, H, w1, b1), b1, wm, bm, w2, b2, tactics: nin > NBASE };
     };
     contactNet = readNet(); raceNet = readNet();
+    const nin = i32(), H = i32(); i32();
+    const w1 = packed(nin, H), b1 = floats(H), w2 = packed(3, H), b2 = floats(3);
+    pruner = { H, rows: unpackRows(nin, H, w1, b1), b1, w2, b2 };
     return true;
   }
 
@@ -114,8 +120,8 @@
   // which its successors adjust, and room for those successors.
   const MAXM = 3000, MAXH = 1024;
   const newFrame = () => ({
-    net: null, acc: new Float32Array(MAXH), cells: new Int8Array(52), num: new Float64Array(6 + 2 * NX),
-    boards: new Int8Array(MAXM * 50), keys: new Float64Array(MAXM), n: 0, best: new Int8Array(50), out: new Float64Array(5), sum: new Float64Array(5),
+    net: null, acc: new Float32Array(MAXH), pacc: new Float32Array(64), guess: new Float64Array(MAXM), cells: new Int8Array(52), num: new Float64Array(6 + 2 * NX),
+    boards: new Int8Array(MAXM * 50), keys: new Float64Array(MAXM), n: 0, out: new Float64Array(6),
   });
   const frames = [newFrame(), newFrame(), newFrame(), newFrame()], scratch = newFrame();
   const opRow = new Int32Array(128), opVal = new Float64Array(128), hid = new Float32Array(MAXH), mid = new Float64Array(MAXH), live = new Int32Array(MAXH);
@@ -224,7 +230,35 @@
     addRows(net, net.b1, fr.acc, n);
     fr.cells.set(cells); fr.num.set(num);
   }
+  // Before the full network looks at the plays in a frame, a tiny one throws out the hopeless
+  // ones. Fills fr.guess (low is good for the mover) and returns the value above which to skip.
+  const low = new Float64Array(256), ph = new Float64Array(64);
+  function prune(fr, r, q, w) {
+    const keep = 5 + (fr.n >> 4), P = pruner, H = P.H, W = P.rows, B = fr.boards, fc = fr.cells, fnum = fr.num, base = fr.pacc;
+    if (fr.net !== contactNet || fr.n <= keep + 2) return Infinity;
+    let n = 0, m = 0;
+    for (let c = 0; c < 52; c++) if (fc[c]) { opRow[n] = c * 16 + fc[c]; opVal[n++] = 1; }
+    for (let i = 0; i < 6; i++) if (fnum[i]) { opRow[n] = ROW_PIPS + i; opVal[n++] = fnum[i]; }
+    addRows(P, P.b1, base, n);
+    for (let i = 0; i < fr.n; i++) {
+      const o = i * 50, b1 = top(B, o + r * 25), b0 = top(B, o + q * 25);
+      let g = -Infinity;
+      if (b0 >= 0) {
+        look(B, o, r, false, b0, b1);
+        for (let j = 0; j < H; j++) ph[j] = base[j];
+        for (let c = 0; c < 52; c++) if (cells[c] !== fc[c]) { const x = (c * 16 + cells[c]) * H, y = (c * 16 + fc[c]) * H; for (let j = 0; j < H; j++) ph[j] += W[x + j] - W[y + j]; }
+        for (let k = 0; k < 6; k++) { const d = num[k] - fnum[k]; if (d) { const x = (ROW_PIPS + k) * H; for (let j = 0; j < H; j++) ph[j] += d * W[x + j]; } }
+        let s0 = 0, s1 = 0, s2 = 0;
+        for (let j = 0; j < H; j++) { const v = ph[j]; if (v > 0) { s0 += v * P.w2[j]; s1 += v * P.w2[H + j]; s2 += v * P.w2[2 * H + j]; } }
+        g = w[0] * (s0 + P.b2[0]) + w[1] * (s1 + P.b2[1]) + w[3] * (s2 + P.b2[2]);
+      }
+      fr.guess[i] = g;
+      if (m < keep || g < low[m - 1]) { let k = m < keep ? m++ : m - 1; while (k > 0 && low[k - 1] > g) { low[k] = low[k - 1]; k--; } low[k] = g; }
+    }
+    return low[m - 1];
+  }
   // Evaluate board b (at offset o) with player r on roll, as a successor of frame fr if one is given.
+  // out[5] is not a chance: it says how live the cube is here (see LIVE below).
   function evalInto(fr, b, o, r, out) {
     const me = o + r * 25, op = o + (1 - r) * 25, b1 = top(b, me), b0 = top(b, op);
     if (b0 < 0) { // the player who just moved has finished
@@ -247,6 +281,7 @@
       addRows(net, fr.acc, hid, n);
       finish(net, hid, out);
     }
+    out[5] = race ? Math.min(0.75, 0.57 + 0.00175 * (num[0] + num[1])) : 0.72;
     if (race && b0 < 6 && b1 < 6) { const w = bearWin(b, me, op); if (w >= 0) out[0] = w; }
     if (cells[50]) out[1] = out[2] = 0; // no gammon against someone who has borne off
     if (cells[51]) out[3] = out[4] = 0;
@@ -419,7 +454,9 @@
   // Janowski's model: the truth lies between a cube nobody will ever turn (dead)
   // and one always turned at the perfect moment (live), about two thirds of the
   // way up. Values are for player 0: points for money, match winning chance in a match.
-  const LIVE = 0.68;
+  // How far up was measured by comparing it with our own two-roll search: 0.72 while there
+  // is contact, and in a race less and less as the end nears and single rolls decide more.
+  let LIVE = 0.72;
   function table(ctx) {
     const c = ctx || {}, len = c.length || 0, away = c.away || [0, 0];
     const post = len && !c.crawford && (away[0] === 1 || away[1] === 1);
@@ -432,6 +469,7 @@
   // Average value of a win and of a loss at cube c, given how often each is a gammon.
   let gw = 0, bgw = 0, gl = 0, bgl = 0;
   function setRates(o, r) { // o: outputs for the player on roll r
+    LIVE = o[5] || 0.72;
     const w = o[0], l = 1 - o[0];
     let a = w > 1e-6 ? o[1] / w : 0, b = w > 1e-6 ? o[2] / w : 0, c = l > 1e-6 ? o[3] / l : 0, d = l > 1e-6 ? o[4] / l : 0;
     a = Math.min(1, a); c = Math.min(1, c); b = Math.min(a, b); d = Math.min(c, d);
@@ -519,7 +557,7 @@
   // looking `depth` rolls ahead. sum gets the five outputs for q; vals the value to
   // player 0 of each cube state [cube, owner] in `states` if q does not double now.
   function ahead(depth, b, o, q, U, ws, states, sum, vals) {
-    const fr = frames[depth], r = 1 - q, w = ws[r], tmp = fr.out, best = [0, 0, 0, 0, 0];
+    const fr = frames[depth], r = 1 - q, w = ws[r], tmp = fr.out, best = [0, 0, 0, 0, 0, 0];
     setBase(fr, b, o, r);
     sum.fill(0); vals.fill(0);
     let subStates = null, subVals = null;
@@ -531,11 +569,13 @@
     for (let k = 0; k < 21; k++) {
       const roll = ROLLS[k], p = roll[2];
       generate(fr, b, o, q, roll[0], roll[1]);
+      const cut = prune(fr, r, q, w);
       let bs = Infinity, bi = 0;
       for (let i = 0; i < fr.n; i++) {
+        if (cut < Infinity && fr.guess[i] > cut) continue;
         evalInto(fr, fr.boards, i * 50, r, tmp);
         const s = score(w, tmp);
-        if (s < bs) { bs = s; bi = i; for (let j = 0; j < 5; j++) best[j] = tmp[j]; }
+        if (s < bs) { bs = s; bi = i; for (let j = 0; j < 6; j++) best[j] = tmp[j]; }
       }
       if (depth > 1 && best[0] > 0 && top(fr.boards, bi * 50 + q * 25) >= 0) {
         ahead(depth - 1, fr.boards, bi * 50, r, U, ws, subStates, best, subVals);
@@ -557,12 +597,12 @@
   const cubeState = (ctx) => [(ctx && ctx.cube) || 1, ctx && ctx.owner != null ? ctx.owner : -1];
 
   function evaluate(board, onRoll) {
-    const o = new Float64Array(5);
+    const o = new Float64Array(6);
     evalInto(null, asBoard(board), 0, onRoll, o);
-    return Array.from(o);
+    return Array.from(o.subarray(0, 5));
   }
 
-  const single1 = new Float64Array(1), five = new Float64Array(5);
+  const single1 = new Float64Array(1), five = new Float64Array(6);
   function deepen(e, depth, p, U, ws, state) { // re-evaluate a candidate looking `depth` rolls further
     if (e.over) return;
     ahead(depth, e.board, 0, 1 - p, U, ws, [state], five, single1);
@@ -582,7 +622,7 @@
   // Returns those `keep`, plus `include` if given. `plies` says how deep each was looked at.
   function rank(board, p, d1, d2, ctx, opts) {
     const { plies = 1, keep = 8, include = null } = opts || {}, U = table(ctx), ws = weights(U, ctx), state = cubeState(ctx), b = asBoard(board), inc = include && asBoard(include);
-    const fr = frames[0], o = new Float64Array(5);
+    const fr = frames[0], o = new Float64Array(6);
     setBase(fr, b, 0, 1 - p);
     const all = R.turns(b, p, d1, d2).map((t) => {
       evalInto(fr, t.board, 0, 1 - p, o);
@@ -607,12 +647,13 @@
 
   function cube(board, p, ctx, opts) {
     const { plies = 1 } = opts || {}, U = table(ctx), [c, owner] = cubeState(ctx), b = asBoard(board);
-    const o = new Float64Array(5), canDouble = mayDouble(U, c, owner, p), v = new Float64Array(2);
+    const o = new Float64Array(6), canDouble = mayDouble(U, c, owner, p), v = new Float64Array(2);
     if (plies < 1) { evalInto(null, b, 0, p, o); const q = setRates(o, p); v[0] = held(U, c, owner, q); v[1] = held(U, 2 * c, 1 - p, q); }
     else ahead(plies, b, 0, p, U, weights(U, ctx), [[c, owner], [2 * c, 1 - p]], o, v);
     const nd = norm(U, c, v[0], p), dt = norm(U, c, v[1], p), dp = 1;
-    const take = dt <= dp, best = Math.min(dt, dp);
-    return { out: Array.from(o), nd, dt, dp, canDouble, take, double: canDouble && best > nd, tooGood: canDouble && !take && nd >= dp };
+    // Level with cashing counts as a double (claim the point); better than cashing is too good.
+    const take = dt <= dp, tooGood = canDouble && !take && nd > dp + 1e-6;
+    return { out: Array.from(o.subarray(0, 5)), nd, dt, dp, canDouble, take, double: canDouble && !tooGood && (take ? dt > nd : true), tooGood };
   }
 
   function rollEquity(board, p, ctx) {
@@ -621,36 +662,93 @@
     return norm(U, state[0], v[0], p);
   }
 
-  // Players' saved games refer to these keys.
+  // ---- opponents ------------------------------------------------------------
+  // Each is the same sound judgement with a temperament on top: a play is picked by
+  // its equity, plus what this player likes or fears about the resulting position
+  // (`likes`, in equity), plus a slip of the hand (`noise`). `cap` is the most equity
+  // they will knowingly give up for style. `cube`: how early they double, how much
+  // they overrate a take, and their unsteadiness, again in equity.
+  // Players' saved games refer to the keys.
   const LEVELS = [
-    { key: 'beginner', name: 'Beginner', blurb: 'Still learning, and misses most of the clever ideas.', pr: 30, plies: 0, noise: 0.16, cubeNoise: 0.35 },
-    { key: 'casual', name: 'Improver', blurb: 'Knows the basics but slips up often.', pr: 20, plies: 0, noise: 0.09, cubeNoise: 0.2 },
-    { key: 'club', name: 'Regular', blurb: 'Knows the openings and punishes a loose blot.', pr: 13, plies: 0, noise: 0.05, cubeNoise: 0.1 },
-    { key: 'strong', name: 'Veteran', blurb: 'Seen it all, and rarely makes a big mistake.', pr: 8, plies: 0, noise: 0.02, cubeNoise: 0.04 },
-    { key: 'expert', name: 'Expert', blurb: 'Judges every position well. Hard to beat over a match.', pr: 4, plies: 0, noise: 0, cubeNoise: 0 },
-    { key: 'master', name: 'Master', blurb: 'Looks ahead on every move. The best we can do.', pr: 2, plies: 1, noise: 0, cubeNoise: 0 },
+    { key: 'bibi', name: 'Bibi', title: 'The Newcomer', style: 'timid', blurb: 'Plays it safe and simple, and misses a lot of chances.', pr: 30, rating: 1100,
+      plies: 0, noise: 0.1, cap: 0.3, likes: { hit: -0.06, shots: -0.15, blots: -0.02, points: -0.02, stack: 0.01 }, cube: { eager: -0.25, brave: -0.1, noise: 0.25 } },
+    { key: 'rosa', name: 'Rosa', title: 'The Runner', style: 'runner', blurb: 'Gets her back checkers out early and races for home.', pr: 20, rating: 1300,
+      plies: 0, noise: 0.055, cap: 0.16, likes: { back: -0.05, anchor: -0.05, race: 0.08, lead: 0.1 }, cube: { eager: 0, brave: 0, noise: 0.1 } },
+    { key: 'otto', name: 'Otto', title: 'The Builder', style: 'builder', blurb: 'Stacks up builders and turns them into long walls.', pr: 16, rating: 1400,
+      plies: 0, noise: 0.045, cap: 0.13, likes: { points: 0.03, prime: 0.03, slots: 0.03, back: 0.01 }, cube: { eager: 0, brave: 0, noise: 0.08 } },
+    { key: 'mei', name: 'Mei', title: 'The Careful One', style: 'careful', blurb: 'Hates to leave a blot and drops a double too quickly.', pr: 13, rating: 1500,
+      plies: 0, noise: 0.03, cap: 0.13, likes: { shots: -0.25, blots: -0.025, anchor: 0.04 }, cube: { eager: -0.2, brave: -0.25, noise: 0.05 } },
+    { key: 'felix', name: 'Felix', title: 'The Gambler', style: 'gambler', blurb: 'Doubles early, takes almost anything, plays it loose.', pr: 11, rating: 1550,
+      plies: 0, noise: 0.03, cap: 0.09, likes: { blots: 0.015, slots: 0.03, hit: 0.015 }, cube: { eager: 0.25, brave: 0.4, noise: 0.05 } },
+    { key: 'zara', name: 'Zara', title: 'The Attacker', style: 'attacker', blurb: 'Hits whenever she can and goes all out for gammons.', pr: 8, rating: 1650,
+      plies: 0, noise: 0.012, cap: 0.09, likes: { hit: 0.05, zone: 0.01, gammon: 0.25 }, cube: { eager: 0.05, brave: 0.05, noise: 0.02 } },
+    { key: 'idris', name: 'Idris', title: 'The Trapper', style: 'trapper', blurb: 'Holds an anchor, waits for a shot, then shuts the door.', pr: 5, rating: 1750,
+      plies: 0, noise: 0.005, cap: 0.06, likes: { anchor: 0.05, back: 0.02, trapped: 0.01 }, cube: { eager: 0, brave: 0.05, noise: 0.01 } },
+    { key: 'vera', name: 'Vera', title: 'The Professor', style: 'balanced', blurb: 'Balanced and accurate, with no bad habits to exploit.', pr: 3, rating: 1900,
+      plies: 0, noise: 0, cap: 0, likes: null, cube: { eager: 0, brave: 0, noise: 0 } },
+    { key: 'caspian', name: 'Caspian', title: 'The Master', style: 'master', blurb: 'Looks two rolls ahead and gives nothing away.', pr: 1, rating: 2050,
+      plies: 2, noise: 0, cap: 0, likes: null, cube: { eager: 0, brave: 0, noise: 0 } },
   ];
   const levelOf = (key) => LEVELS.find((l) => l.key === key) || LEVELS[LEVELS.length - 1];
   const gauss = (random) => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+
+  // What a player might notice about a position they are about to leave.
+  const shotNum = new Float64Array(NX);
+  function traits(board, p, steps, out) {
+    const b = asBoard(board), me = p * 25, op = 25 - me, far = top(b, op), t = { hit: 0, shots: 0, blots: 0, points: 0, prime: 0, slots: 0, anchor: 0, back: b[me + 24], zone: 0, trapped: b[op + 24], stack: 0, race: 0, lead: 0, gammon: out ? out[1] - out[3] : 0 };
+    for (const s of steps || []) if (s.hit) t.hit++;
+    let run = 0, pips = 0;
+    for (let i = 0; i < 25; i++) pips += (b[op + i] - b[me + i]) * (i + 1);
+    for (let i = 0; i < 24; i++) {
+      const n = b[me + i];
+      run = n > 1 ? run + 1 : 0;
+      if (run > t.prime) t.prime = run;
+      if (i >= 18) { t.back += n; if (n > 1) t.anchor = 1; t.trapped += b[op + i]; }
+      if (i < 11) t.zone += n;
+      if (n > 1 && i > 1 && i < 11) t.points++;
+      if (n > 3) t.stack += n - 3;
+      if (n === 1 && far > 23 - i) { t.blots++; if (i > 2 && i < 8) t.slots++; }
+    }
+    if (far >= 0 && top(b, me) >= 0) {
+      tactics(b, op, me, far, shotNum, 0); t.shots = shotNum[0];
+      t.race = far + top(b, me) < 23 ? 1 : 0;
+    }
+    t.lead = Math.max(-1, Math.min(1, pips / 50));
+    return t;
+  }
   function chooseMove(board, p, d1, d2, ctx, levelKey, random = Math.random) {
-    const L = levelOf(levelKey), list = rank(board, p, d1, d2, ctx, { plies: L.plies, keep: L.noise ? 40 : 8 });
-    if (!L.noise) return list[0];
-    let best = list[0], top1 = -Infinity;
-    for (const e of list) { const s = e.eq + L.noise * gauss(random); if (s > top1) { top1 = s; best = e; } }
+    const L = levelOf(levelKey), human = L.noise > 0 || L.likes, list = rank(board, p, d1, d2, ctx, { plies: L.plies, keep: human ? 60 : 8 });
+    if (!human || list.length < 2) return list[0];
+    const b = asBoard(board), race = R.isRace(b), noise = race ? L.noise / 4 : L.noise, near = list.filter((e) => e.eq >= list[0].eq - L.cap - 1.5 * noise);
+    const taste = (e) => { if (race || !L.likes) return 0; const t = traits(e.board, p, e.steps, e.out); let v = 0; for (const k in L.likes) v += L.likes[k] * t[k]; return v; };
+    const base = taste(near[0]);
+    let best = near[0], high = -Infinity;
+    for (const e of near) {
+      const s = e.eq + Math.max(-L.cap, Math.min(L.cap, taste(e) - base)) + noise * gauss(random);
+      if (s > high) { high = s; best = e; }
+    }
+    // Everyone knows to take checkers off when there is nothing left to fight about.
+    if (race && R.allHome(b, p)) { const off = R.offCount(best.board, p), more = near.find((e) => R.offCount(e.board, p) > off); if (more) best = more; }
     return best;
   }
+  const quick = (L, board, p, ctx) => { // a full look only when the decision is anywhere near close
+    const c = cube(board, p, ctx, { plies: 0 }), gap = 0.25 + 3 * L.cube.noise + Math.abs(L.cube.eager);
+    return !c.canDouble || c.nd < -0.2 || Math.min(c.dt, c.dp) - c.nd < -gap ? null : cube(board, p, ctx, { plies: Math.max(1, L.plies) });
+  };
   function chooseDouble(board, p, ctx, levelKey, random = Math.random) {
-    const L = levelOf(levelKey), c = cube(board, p, ctx, { plies: L.plies });
-    if (!c.canDouble) return false;
-    const n = L.cubeNoise * gauss(random);
-    return Math.min(c.dt, c.dp) + n > c.nd && !(c.nd + n >= c.dp && c.dt >= c.dp);
+    const L = levelOf(levelKey), c = quick(L, board, p, ctx);
+    if (!c) return false;
+    const { eager, noise } = L.cube, seen = Math.min(c.dt, c.dp) + eager + noise * gauss(random);
+    if (!eager && !noise) return c.double;
+    if (c.nd < 0.1 || (c.tooGood && c.nd > c.dp + 0.05)) return false;
+    return seen > c.nd;
   }
   function chooseTake(board, p, ctx, levelKey, random = Math.random) {
     const L = levelOf(levelKey), c = cube(board, 1 - p, ctx, { plies: Math.max(1, L.plies) });
-    return c.dt + L.cubeNoise * gauss(random) <= c.dp;
+    return c.dt - L.cube.brave + L.cube.noise * gauss(random) <= c.dp;
   }
 
-  const api = { load, warm: (n) => { if (n > bearReady) bearFill(Math.min(n, BEAR_MAX)); }, evaluate, rank, cube, rollEquity, met: (a, b, post) => met(a, b, post), LEVELS, chooseMove, chooseDouble, chooseTake, _generate: (b, q, d1, d2) => { const fr = frames[0]; generate(fr, asBoard(b), 0, q, d1, d2); const out = []; for (let i = 0; i < fr.n; i++) out.push(fr.boards.slice(i * 50, i * 50 + 50)); return out; } };
+  const api = { load, warm: (n) => { if (n > bearReady) bearFill(Math.min(n, BEAR_MAX)); }, evaluate, rank, cube, rollEquity, met: (a, b, post) => met(a, b, post), LEVELS, chooseMove, chooseDouble, chooseTake, _traits: traits, _generate: (b, q, d1, d2) => { const fr = frames[0]; generate(fr, asBoard(b), 0, q, d1, d2); const out = []; for (let i = 0; i < fr.n; i++) out.push(fr.boards.slice(i * 50, i * 50 + 50)); return out; } };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; try { load(require('./brain.js')); } catch (e) { /* the caller can load() weights itself */ } }
   else { (root.BG = root.BG || {}).Net = api; if (root.BG.BRAIN) load(root.BG.BRAIN); }
 })(typeof self !== 'undefined' ? self : globalThis);

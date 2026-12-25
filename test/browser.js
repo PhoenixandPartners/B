@@ -1,0 +1,57 @@
+// Plays whole games through the real page, by clicking and dragging like a
+// person, at several screen sizes. Not part of `npm test` because it needs
+// Playwright:  npm i -g playwright && npx playwright install chromium
+//              node test/browser.js [games per size]
+const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
+let pw;
+for (const p of ['playwright', process.env.PLAYWRIGHT || '', path.join(process.execPath, '../../lib/node_modules/playwright')]) { try { pw = pw || require(p); } catch (_) { /* try the next place */ } }
+if (!pw) { console.error('Playwright is not installed.'); process.exit(2); }
+const ROOT = path.join(__dirname, '..'), GAMES = +process.argv[2] || 1;
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+const look = () => { // runs in the page
+  const p = BG.App.play, s = p.m && p.m.s, on = (id) => { const e = document.getElementById(id); return !e.hidden && getComputedStyle(e).visibility !== 'hidden' ? e.textContent : ''; }, sheet = document.getElementById('sheet');
+  const act = p.active(), spots = act ? p.m.legal().map((m) => { const v = p.view, t = s.turn, r = v.host.getBoundingClientRect(), a = v.key(m.from), z = v.key(m.to), n = v.stacks[t][a].length, k = v.stacks[t][z].length, A = v.slot(t, a, n - 1, n), Z = v.slot(t, z, k, k + 1); return [r.left + A.x, r.top + A.y, r.left + Z.x, r.top + Z.y]; }) : [];
+  // The picture must always agree with the position.
+  const drift = !p.busy && s ? [0, 1].some((q) => p.view.stacks[q].some((st, i) => st.length !== (i < 25 ? p.m.board[q * 25 + i] : 15 - [...p.m.board.slice(q * 25, q * 25 + 25)].reduce((x, y) => x + y, 0)))) : false;
+  return { spots, drift, busy: p.busy, main: on('c-main'), undo: on('c-undo'), alt: on('c-alt'), over: sheet.open, card: [...document.querySelectorAll('#card [data-do]')].map((b) => b.dataset.do), phase: s && s.phase, key: JSON.stringify([s && s.board, s && s.phase, s && s.turn, s && s.left, p.busy]) };
+};
+
+async function play(base, w, h, touch) {
+  const browser = await pw.chromium.launch(), ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch }), page = await ctx.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => { if (!localStorage.getItem('backgammon.v2.settings')) localStorage.setItem('backgammon.v2.settings', JSON.stringify({ speed: 'instant', coach: 'off', last: { mode: 'bot', level: 'bibi', length: 0, cube: true, side: 'light' } })); });
+  await page.goto(base);
+  await page.click('[data-go=bot]');
+  await page.click('[data-go=begin]');
+  await page.waitForTimeout(1000);
+  let games = 0, moves = 0, same = 0, last = '';
+  const until = Date.now() + 90000 * GAMES;
+  while (games < GAMES && Date.now() < until) {
+    const s = await page.evaluate(look);
+    if (s.drift) { errors.push('the board on screen differs from the position'); break; }
+    same = s.key === last ? same + 1 : 0; last = s.key;
+    if (same > 250) { errors.push(`stuck: ${JSON.stringify(s)}`); break; }
+    if (s.over) { games++; if (games < GAMES) await page.click('[data-go=next]'); } else if (s.card.includes('resign-ok')) await page.click('[data-do=resign-ok]');
+    else if (s.spots.length) {
+      const [x, y, x2, y2] = pick(s.spots);
+      if (Math.random() < 0.35) { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move((x + x2) / 2, (y + y2) / 2, { steps: 3 }); await page.mouse.move(x2, y2, { steps: 3 }); await page.mouse.up(); } else { await page.mouse.click(x, y); if (await page.evaluate(() => BG.App.play.sel !== null)) await page.mouse.click(x2, y2); }
+      moves++;
+    } else if (s.undo && Math.random() < 0.08) await page.click('#c-undo');
+    else if (s.alt === 'Double' && Math.random() < 0.05) await page.click('#c-alt');
+    else if (s.main && !s.busy) await page.click(s.main.trim() === 'Take' && Math.random() < 0.3 ? '#c-alt' : '#c-main', { timeout: 2000 }).catch(() => {});
+    await page.waitForTimeout(20);
+  }
+  if (games < GAMES && !errors.length) errors.push('ran out of time');
+  await browser.close();
+  return { size: `${w}x${h}`, games, moves, errors };
+}
+
+const server = http.createServer((q, r) => fs.readFile(path.join(ROOT, q.url === '/' ? 'index.html' : decodeURIComponent(q.url.split('?')[0])), (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': TYPES[path.extname(q.url)] || 'text/html' }); r.end(d); }));
+server.listen(0, async () => {
+  const base = `http://localhost:${server.address().port}/`, out = await Promise.all([[844, 390, false], [390, 844, true], [1280, 800, false]].map((a) => play(base, ...a)));
+  server.close();
+  for (const r of out) console.log(`${r.errors.length ? 'FAIL' : 'ok  '} ${r.size}: ${r.games} game(s), ${r.moves} moves`, ...r.errors);
+  process.exit(out.some((r) => r.errors.length) ? 1 : 0);
+});

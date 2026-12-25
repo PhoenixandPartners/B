@@ -355,10 +355,14 @@
     }
 
     // ---- hints
-    async hint() {
+    async hint(sure) {
       const s = this.m && this.s, run = this.run;
       if (!s || this.busy || this.rev || !this.human(s.phase === 'double' ? 1 - s.turn : s.turn)) return;
       if (this.hinted && s.phase === 'move') { this.hinted = null; this.view.clearArrows(); this.card(''); this.refresh(); return; }
+      if (s.mode === 'bot' && !s.helped && !this.hinted) {
+        if (sure !== true && s.length >= 3) return this.card(`<h3>Use hints?</h3><p>You can still win, but this match will no longer count for silver, gold or your rating.</p><div class="row"><button class="btn slim" data-do="hint-ok">Show hint</button><button class="btn slim pri" data-do="hint-no">No thanks</button></div>`);
+        s.helped = 1; this.save();
+      }
       const c = this.m.ctx();
       if (s.phase === 'move') {
         const a = await this.judge(unpack(s.start), s.turn, s.dice, c, this.m.board); if (run !== this.run) return;
@@ -392,8 +396,10 @@
       if (!S.confirm) this.humanMove(run);
     }
     cardAction(a, b) {
+      if (a === 'hint-ok') return this.hint(true);
+      if (a === 'hint-no') { this.card(''); return this.refresh(); }
       if (a.startsWith('hint-') && this.hinted) return a === 'hint-play' ? this.playHint(this.hintAt || 0) : this.pickHint(+a.slice(5));
-      if (a === 'coach-show') { while (this.m.undo()); this.view.show(this.m.board, { glide: true }); this.view.useDice(this.s.turn, this.s.left); this.refresh(); return this.pickHint(0); }
+      if (a === 'coach-show') { this.s.helped = 1; while (this.m.undo()); this.view.show(this.m.board, { glide: true }); this.view.useDice(this.s.turn, this.s.left); this.refresh(); return this.pickHint(0); }
       if (a === 'coach-keep') return this.commit();
       if (a === 'resign-ok') { this.m.resign(this.s.turn, this.offer); return this.advance(); }
       if (a === 'resign-no') { this.card(''); return this.advance(); }
@@ -439,7 +445,7 @@
         const el = $(p === v.viewer ? 'plate0' : 'plate1'), turn = s.phase === 'double' ? 1 - s.turn : s.turn, on = s.phase !== 'over' && turn === p && !this.rev;
         const need = this.m.away(p), think = on && !this.human(p);
         const sub = think ? '<span class="dots" role="status" aria-label="thinking"><i></i><i></i><i></i></span>' : R.offCount(b, p) ? `${R.offCount(b, p)} off` : on ? (this.name(p) === 'You' ? 'your turn' : 'to play') : '';
-        const html = `<i class="chip" style="--chip:var(--face${p})"></i><div class="who">${esc(this.name(p))}<small>${sub}</small></div><div class="pip" title="Pips: how far this side still has to go"><b>${this.shown[p]}</b><span>pips</span></div><div class="score">${s.length ? `<b>${s.score[p]}</b><span> of ${s.length}</span>` : `<b>${s.score[p]}</b><span> pts</span>`}</div>`;
+        const bot = s.mode === 'bot' && p !== s.you, html = `<i class="chip${bot ? ' av' : ''}" style="--chip:var(--${bot ? 'avatar' : `face${p}`})">${bot ? `<i style="--chip:var(--face${p})"></i>` : ''}</i><div class="who">${esc(this.name(p))}<small>${sub}</small></div><div class="pip" title="Pips: how far this side still has to go"><b>${this.shown[p]}</b><span>pips</span></div><div class="score">${s.length ? `<b>${s.score[p]}</b><span> of ${s.length}</span>` : `<b>${s.score[p]}</b><span> pts</span>`}</div>`;
         if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
         el.classList.toggle('on', on);
         el.setAttribute('aria-label', `${this.name(p)}: ${plural(R.pips(b, p), 'pip')} to go, ${plural(s.score[p], 'point')}${s.length ? `, needs ${need}` : ''}`);
@@ -459,7 +465,7 @@
     }
     info() { // the card beside or below the board when nothing else needs it
       const s = this.s, c = $('card');
-      if (this.hinted || this.rev || c.querySelector('[data-do^=resign],[data-do^=coach]')) return;
+      if (this.hinted || this.rev || c.querySelector('[data-do^=resign],[data-do^=coach],[data-do=hint-ok]')) return;
       const l = this.lastMove, mine = s.turn >= 0 && this.human(s.phase === 'double' ? 1 - s.turn : s.turn);
       if (s.phase === 'double' && mine) return this.card(`<h3>${esc(this.verb(s.turn, 'double', 'doubles'))} to ${s.cube * 2}</h3><p>Take, and the game is worth ${s.cube * 2}. Drop, and you lose ${plural(s.cube, 'point')} now.</p>`);
       const finish = s.phase !== 'over' && s.phase !== 'opening' && s.mode === 'bot' && R.isRace(this.m.board) && R.allHome(this.m.board, 0) && R.allHome(this.m.board, 1);
@@ -478,6 +484,7 @@
       if (fresh) {
         r.saved = 1; r.at = Date.now();
         if (s.mode === 'bot') Store.addGame({ t: r.at, lvl: s.level, len: s.length, won: r.winner === s.you, pts: r.points, kind: r.kind, how: r.how, match: r.matchOver }, s.rolls, s.you);
+        if (s.mode === 'bot') this.app.award(s);
         this.save();
       }
       await this.pause(r.how === 'off' ? 650 : 900); if (run !== this.run) return;

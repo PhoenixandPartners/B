@@ -1,7 +1,7 @@
 // The screens around the board: home, new match, boards, settings, statistics,
 // dice record, rules, results. Also sizes the board to the window.
 (function (root) {
-  const { Rules: R, Match, Store, Sound, Play, Dice, Art, Engine } = root.BG;
+  const { Rules: R, Match, Store, Sound, Play, Dice, Art, Engine, Trophies: T } = root.BG;
   const { $, esc, plural, pct, wait, KIND } = root.BG.util;
   const S = Store.settings, app = $('app'), sheet = $('sheet');
 
@@ -9,9 +9,20 @@
     menu: 'M4 7h16M4 12h16M4 17h16', hint: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.2 2.3h5c0-.9.5-1.7 1.2-2.3A6 6 0 0 0 12 3Z',
     x: 'M6 6l12 12M18 6 6 18', learn: 'M12 6.5C10 5 7 4.5 3.5 4.7v13.6C7 18 10 18.6 12 20c2-1.4 5-2 8.500-1.7V4.700C17 4.500 14 5 12 6.500Zm0 0V20', boards: 'M4 4h16v16H4zM12 4v16M6 5l1.500 8L9 5M15 5l1.500 8L18 5',
     stats: 'M5 20V11M12 20V4M19 20v-6', gear: 'M4 8h9M17 8h3M4 16h3M11 16h9M15 8m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M9 16m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+    cup: 'M8 4h8v5a4 4 0 0 1-8 0zM8 5H4.500v1.500A3.500 3.500 0 0 0 8 10M16 5h3.500v1.500A3.500 3.500 0 0 1 16 10M12 13v4M8.500 20h7M10 17h4', lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3',
     full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', die: 'M5 5h14v14H5zM9 9h.01M15 15h.01M12 12h.01',
   };
   const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
+  const EMBLEM = { bibi: 'chick', rosa: 'hare', otto: 'bee', mei: 'tortoise', felix: 'cat', zara: 'hawk', idris: 'fox', vera: 'owl', caspian: 'lion' };
+  // A medal painted into every <canvas data-medal="kind" data-tier data-px>.
+  const medal = (kind, px, tier = 'plain', dim = false) => `<canvas data-medal="${kind}" data-tier="${tier}" data-px="${px}" ${dim ? 'data-dim="1"' : ''} style="width:${px}px;height:${px}px"></canvas>`;
+  function paintMedals(box) {
+    for (const c of box.querySelectorAll('canvas[data-medal]')) {
+      const { medal: k, tier, px, dim } = c.dataset, src = Art.medal(EMBLEM[k] || k, +px, { dpr: 2, tier, dim: !!dim });
+      c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0);
+    }
+  }
+  const won = (bot) => Store.book.bots[bot] || 0;
   let known = [];
   const levels = () => known;
 
@@ -50,7 +61,7 @@
     look(all = true) {
       const b = Art.BOARDS.find((x) => x.key === S.board) || Art.BOARDS[0];
       if (b.key !== S.board) S.board = b.key;
-      if (S.set && !Art.SETS.some((x) => x.key === S.set)) S.set = null;
+      if (S.set && ![...Art.SETS, ...(Art.PRIZES || [])].some((x) => x.key === S.set)) S.set = null;
       const st = document.documentElement.style;
       for (const [k, v] of Object.entries(b.ui)) st.setProperty('--' + k, v);
       document.querySelector('meta[name=theme-color]').content = b.ui.table2;
@@ -63,6 +74,7 @@
       this.play.stop();
       this.play.rev = null;
       this.screen = 'home'; app.dataset.screen = 'home';
+      try { sessionStorage.removeItem('backgammon.playing'); } catch (_) { /* fine without */ }
       this.close();
       const s = Store.loadMatch(), v = this.play.view;
       v.clearMarks(); v.clearArrows(); v.hot.classList.remove('live'); v.focusable(0, []);
@@ -71,7 +83,7 @@
         const who = s.mode === 'two' ? 'Two players' : this.level(s.level).name;
         first = `<button class="go first" data-go="resume">Continue<small>${esc(who)}, ${s.length ? `${s.score[s.you]}–${s.score[1 - s.you]} in a match to ${s.length}` : `game ${s.gameNo}`}</small></button>`;
       }
-      $('menu').innerHTML = `${first}<button class="go ${s ? '' : 'first'}" data-go="bot">Play the computer<small>Six opponents, beginner to world class</small></button><button class="go" data-go="two">Two players<small>Share this screen</small></button>
+      $('menu').innerHTML = `${first}<button class="go ${s ? '' : 'first'}" data-go="bot">Play the computer<small>Nine opponents, each with a style</small></button><div class="duo"><button class="go" data-go="two">Two players<small>Share this screen</small></button><button class="go" data-go="trophies">Trophies<small>${this.tally()}</small></button></div>
         <div class="quad">${[['learn', 'learn', 'Learn'], ['boards', 'boards', 'Boards'], ['stats', 'stats', 'Stats'], ['settings', 'gear', 'Settings']].map(([a, i, t]) => `<button data-go="${a}">${icon(i)}${t}</button>`).join('')}</div>`;
       if (s) { v.clearDice(); v.show(root.BG.unpack(s.board), { glide: true }); if (s.dice) { v.setDice(s.turn, R.diceList(...s.dice)); v.useDice(s.turn, s.left); } v.setCube({ show: s.cubeOn && s.length !== 1, value: s.cube, owner: s.owner, offer: false }); } else this.demo();
     },
@@ -106,7 +118,9 @@
       }
     },
     enter(m) {
+      if (m.s.mode === 'bot') document.documentElement.style.setProperty('--avatar', `url(${Art.medal(EMBLEM[m.s.level] || 'star', 44, { dpr: 3, tier: ['plain', ...T.TIERS][won(m.s.level)] }).toDataURL()})`);
       this.screen = 'play'; app.dataset.screen = 'play';
+      try { sessionStorage.setItem('backgammon.playing', '1'); } catch (_) { /* fine without */ }
       this.close();
       this.play.start(m);
     },
@@ -133,6 +147,7 @@
       sheet.innerHTML = `<header><h2 id="sheet-title" tabindex="-1" autofocus>${esc(title)}</h2><button class="x" data-go="close" aria-label="Close">${icon('x')}</button></header><div class="body">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}`;
       if (!sheet.open) sheet.showModal();
       sheet.querySelector('.body').scrollTop = 0;
+      paintMedals(sheet);
       $('sheet-title').focus({ preventScroll: true });
     },
     close() { if (sheet.open) sheet.close(); },
@@ -145,7 +160,7 @@
       }
       const l = S.last, ls = levels(), lv = ls.some((x) => x.key === l.level) ? l.level : (ls[1] || ls[0] || {}).key;
       const pick = (name, opts, cur) => `<div class="pick" role="radiogroup">${opts.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}" ${String(v) === String(cur) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
-      const foes = mode === 'bot' ? `<fieldset><legend>Opponent</legend><div class="pick foes">${ls.map((x, i) => `<label><input type="radio" name="level" value="${x.key}" ${x.key === lv ? 'checked' : ''}><span><b>${esc(x.name)} <i class="bars" aria-hidden="true">${ls.map((_, k) => `<i class="${k <= i ? 'f' : ''}"></i>`).join('')}</i></b><small>${esc(x.blurb)}</small></span></label>`).join('')}</div></fieldset>` : '';
+      const foes = mode === 'bot' ? `<fieldset><legend>Opponent</legend><div class="pick foes">${ls.map((x, i) => `<label><input type="radio" name="level" value="${x.key}" ${x.key === lv ? 'checked' : ''}><span>${medal(x.key, 48, ['plain', ...T.TIERS][won(x.key)])}<span class="tx"><b>${esc(x.name)} <em>${esc(x.title || '')}</em></b><small>${esc(x.blurb)}</small><i class="bars" role="img" aria-label="Strength ${i + 1} of ${ls.length}">${ls.map((_, k) => `<i class="${k <= i ? 'f' : ''}"></i>`).join('')}</i></span></span></label>`).join('')}</div></fieldset>` : '';
       this.open(mode === 'bot' ? 'Play the computer' : 'Two players', `<form id="new" data-mode="${mode}" style="display:grid;gap:18px">${foes}
         <fieldset><legend>Play to</legend>${pick('length', [[1, '1'], [3, '3'], [5, '5'], [7, '7'], [11, '11'], [0, 'Unlimited']], l.length)}</fieldset>
         <fieldset><legend>${mode === 'bot' ? 'Your checkers' : 'Player 1 has'}</legend>${pick('side', [['light', 'Light'], ['dark', 'Dark'], ['random', 'Surprise me']], l.side)}</fieldset>
@@ -160,8 +175,9 @@
     },
 
     boards() {
-      this.open('Boards', `<div><span class="lab">Board</span><div class="looks">${Art.BOARDS.map((b) => `<button data-board="${b.key}" aria-pressed="${b.key === S.board}"><canvas></canvas>${esc(b.name)}</button>`).join('')}</div></div>
-        <div><span class="lab">Checkers</span><div class="looks sets"><button data-set="" aria-pressed="${!S.set}"><canvas></canvas>Matched</button>${Art.SETS.map((x) => `<button data-set="${x.key}" aria-pressed="${x.key === S.set}"><canvas></canvas>${esc(x.name)}</button>`).join('')}</div></div>`, '<button class="btn pri fill" data-go="close">Done</button>', true);
+      this.open('Boards', `<div><span class="lab">Board</span><div class="looks">${Art.BOARDS.map((b) => { const lock = b.prize && won(b.prize) < 3; return `<button data-board="${b.key}" aria-pressed="${b.key === S.board}" ${lock ? `class="lock" data-why="Win a match to 7 against ${esc(this.level(b.prize).name)}, without hints, to win this board."` : ''}><canvas></canvas>${lock ? icon('lock') : ''}${esc(b.name)}</button>`; }).join('')}</div></div>
+        <div><span class="lab">Checkers</span><div class="looks sets"><button data-set="" aria-pressed="${!S.set}"><canvas></canvas>Matched</button>${Art.SETS.map((x) => `<button data-set="${x.key}" aria-pressed="${x.key === S.set}"><canvas></canvas>${esc(x.name)}</button>`).join('')}</div></div>
+        ${Art.PRIZES ? `<div><span class="lab">Prizes, won from opponents</span><div class="looks sets">${Art.PRIZES.map((x) => { const lock = won(x.from) < 2; return `<button data-set="${x.key}" aria-pressed="${x.key === S.set}" ${lock ? `class="lock" data-why="Win a match to 3 or longer against ${esc(this.level(x.from).name)}, without hints, and these are yours."` : ''}><canvas></canvas>${lock ? icon('lock') : ''}${esc(x.name)}</button>`; }).join('')}</div></div>` : ''}<p id="why" class="dim" role="status"></p>`, '<button class="btn pri fill" data-go="close">Done</button>', true);
       this.paintLooks();
     },
     async paintLooks() {
@@ -171,10 +187,13 @@
     paintSets() {
       const def = Art.BOARDS.find((x) => x.key === S.board).set;
       for (const b of sheet.querySelectorAll('[data-set]')) {
-        const c = b.firstChild, k = b.dataset.set || def, x = c.getContext('2d'); c.width = 168; c.height = 104; c.style.cssText = '';
-        x.shadowColor = '#000a'; x.shadowBlur = 8; x.shadowOffsetY = 4;
-        x.drawImage(Art.checker(k, 0, 44, { dpr: 2 }), 6, 4, 88, 88); x.drawImage(Art.checker(k, 1, 44, { dpr: 2 }), 72, 8, 88, 88);
+        this.pair(b.firstChild, b.dataset.set || def);
       }
+    },
+    pair(c, k) {
+      const x = c.getContext('2d'); c.width = 168; c.height = 104;
+      x.shadowColor = '#000a'; x.shadowBlur = 8; x.shadowOffsetY = 4;
+      x.drawImage(Art.checker(k, 0, 44, { dpr: 2 }), 6, 4, 88, 88); x.drawImage(Art.checker(k, 1, 44, { dpr: 2 }), 72, 8, 88, 88);
     },
 
     settings() {
@@ -228,8 +247,9 @@
       const how = r.how === 'drop' ? `${loser === 'You' ? 'You' : loser} dropped the double.` : r.how === 'resign' ? `${loser === 'You' ? 'You' : loser} resigned.` : r.matchOver && r.kind > 1 ? `It ended with ${KIND[r.kind]}.` : '';
       const pts = `${plural(r.points, 'point')}${r.cube > 1 && r.kind > 1 && !r.jacobyCut ? ` (${r.kind} × cube at ${r.cube})` : r.cube > 1 ? ` (cube at ${r.cube})` : ''}`;
       this.open(`${w} ${you ? 'win' : 'wins'} ${name}`, `<p>${esc(how)} ${pts}.${r.jacobyCut ? ' Gammons count once in unlimited play until the cube has been turned.' : ''}</p>
-        <div class="nums"><div><b>${s.score[p.view.viewer]}–${s.score[1 - p.view.viewer]}</b><span>${s.length ? `match to ${s.length}` : `after ${plural(s.games.length, 'game')}`}</span></div><div id="perf" style="display:contents"></div></div><p class="dim" id="perf-note"></p>`,
+        <div class="nums"><div><b>${s.score[p.view.viewer]}–${s.score[1 - p.view.viewer]}</b><span>${s.length ? `match to ${s.length}` : `after ${plural(s.games.length, 'game')}`}</span></div><div id="perf" style="display:contents"></div></div><p class="dim" id="perf-note"></p><div id="won"></div>`,
       `<button class="btn fill" data-go="home">Home</button><button class="btn fill" data-go="review">Review</button><button class="btn pri fill" data-go="next">${r.matchOver ? 'Rematch' : 'Next game'}</button>`);
+      this.showAward();
       this.perf();
       p.onStudied = () => this.perf();
     },
@@ -237,12 +257,55 @@
       const s = this.play.m && this.play.s, box = $('perf');
       if (!s || !s.result) return;
       const g = this.play.grade(s, s.you), rec = Store.stats.games[Store.stats.games.length - 1];
-      if (s.mode === 'bot' && !g.todo && g.pr !== null && rec && rec.t === s.result.at && rec.pr === undefined) { Object.assign(rec, { pr: +g.pr.toFixed(2), n: g.n, luck: +g.luck.toFixed(3) }); Store.saveStats(); }
+      if (s.mode === 'bot' && !g.todo && g.pr !== null && rec && rec.t === s.result.at && rec.pr === undefined) { Object.assign(rec, { pr: +g.pr.toFixed(2), n: g.n, luck: +g.luck.toFixed(3) }); Store.saveStats(); this.awardLate(s, g); }
       if (!box || !box.isConnected || s.mode !== 'bot') return;
       if (g.todo) { box.innerHTML = ''; $('perf-note').textContent = `Reviewing your play, ${plural(g.todo, 'move')} to go`; return; }
       if (g.pr === null) { $('perf-note').textContent = ''; return; }
       box.innerHTML = `<div><b>${g.pr.toFixed(1)}</b><span>error rate, ${this.word(g.pr)}</span></div><div><b>${g.blun}</b><span>${g.blun === 1 ? 'big mistake' : 'big mistakes'}</span></div><div><b>${g.luck >= 0 ? '+' : '−'}${Math.abs(g.luck).toFixed(1)}</b><span>${Math.abs(g.luck) < 0.15 ? 'luck, about even' : g.luck > 0 ? 'luck, in your favour' : 'luck, against you'}</span></div>`;
       $('perf-note').textContent = 'Lower error is better. Luck is in points, judged from every roll by both sides.';
+    },
+    // ---- trophies
+    tally() { const b = Store.book, n = Object.keys(b.got).length + Object.keys(b.bots).length; return n ? `${n} of ${T.LIST.length + Object.keys(EMBLEM).length} won` : 'Medals and prizes'; },
+    award(s) { // called once, when a game against the computer ends
+      s.result.award = T.finish(Store.book, T.factsOf(s, s.you, null), this.level(s.level));
+      Store.saveBook();
+    },
+    awardLate(s, grade) { // the review has judged every move
+      const more = T.reviewed(Store.book, T.factsOf(s, s.you, grade));
+      Store.saveBook();
+      if (more.length && s.result.award) { s.result.award.fresh.push(...more); this.play.save(); this.showAward(); }
+    },
+    showAward() {
+      const box = $('won'), s = this.play.s, a = s.result && s.result.award;
+      if (!box || !a) return;
+      const items = [], who = this.level(s.level), prize = a.medal && a.medal.prize && (Art.PRIZES || []).find((x) => x.from === a.medal.bot);
+      if (a.medal) items.push(`<li>${medal(a.medal.bot, 64, a.medal.tier)}<div><b>${esc(who.name)}, ${a.medal.tier}</b><small>${a.medal.tier === 'bronze' ? 'You beat them in a game' : a.medal.tier === 'silver' ? 'You beat them in a match' : 'You beat them in a long match'}</small></div></li>`);
+      if (prize) items.push(`<li><canvas data-pair="${prize.key}" style="width:84px;height:52px"></canvas><div><b>You won ${esc(prize.name)}</b><button class="btn slim" data-use="${prize.key}">Play with them</button></div></li>`);
+      for (const x of a.fresh) items.push(`<li>${medal(x.key, 64, x.tier)}<div><b>${esc(x.name)}</b><small>${esc(x.how)}</small></div></li>`);
+      const rate = a.rating !== null && a.rating !== undefined ? `<p>Your rating is now <b>${Math.round(Store.book.rating)}</b> (${a.rating >= 0 ? '+' : '−'}${Math.abs(a.rating).toFixed(1)}).</p>` : '';
+      box.innerHTML = `${items.length ? `<span class="lab">${items.length > 1 ? 'New trophies' : 'New trophy'}</span><ul class="won">${items.join('')}</ul>` : ''}${rate}`;
+      paintMedals(box); box.querySelectorAll('[data-pair]').forEach((c) => this.pair(c, c.dataset.pair));
+      if (items.length && s.result.cheer !== items.length) { s.result.cheer = items.length; setTimeout(() => Sound.play('win', 0.6), 700); }
+    },
+    earn(what, n) { // lessons finished, dice checked
+      const fresh = T.note(Store.book, what, n);
+      Store.saveBook();
+      if (fresh.length) this.toast(fresh);
+    },
+    toast(list) {
+      const t = $('toast');
+      t.innerHTML = list.map((x) => `${medal(x.key, 48, x.tier)}<div><b>${esc(x.name)}</b><small>${esc(x.how)}</small></div>`).join('');
+      (sheet.open ? sheet : document.body).append(t);
+      t.hidden = false; paintMedals(t); Sound.play('win', 0.6);
+      clearTimeout(this.toastT); this.toastT = setTimeout(() => { t.hidden = true; document.body.append(t); }, 5000);
+    },
+    trophies() {
+      const b = Store.book, ls = levels(), groups = [...new Set(T.LIST.map((a) => a.group))];
+      const next = ['Win a game', 'Win a match to 3 or longer', 'Win a match to 7 or longer', 'Beaten in full'];
+      const h = b.history, lo = Math.min(...h, 1500), hi = Math.max(...h, 1500), pts = h.slice(-60).map((v, i, a) => `${(i / Math.max(1, a.length - 1)) * 100},${30 - ((v - lo) / Math.max(20, hi - lo)) * 28}`).join(' ');
+      this.open('Trophies', `<div class="nums"><div><b>${Math.round(b.rating)}</b><span>rating${b.rated ? '' : ', everyone starts here'}</span></div><div><b>${Object.values(b.bots).reduce((t, x) => t + x, 0)}<small> / ${ls.length * 3 || 27}</small></b><span>opponent medals</span></div><div><b>${Object.keys(b.got).length}<small> / ${T.LIST.length}</small></b><span>achievements</span></div>${h.length > 2 ? `<div><svg class="spark" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label="Rating over time"><polyline points="${pts}"/></svg><span>rating so far</span></div>` : ''}</div>
+        <div><span class="lab">Opponents</span><div class="case foe">${ls.map((x) => `<div>${medal(x.key, 84, ['plain', ...T.TIERS][won(x.key)], !won(x.key))}<b>${esc(x.name)}</b><small>${next[won(x.key)]}</small></div>`).join('')}</div><p class="dim" style="margin-top:10px">Silver wins you their checkers. Silver, gold and your rating need a match played without hints.</p></div>
+        ${groups.map((g) => `<div><span class="lab">${esc(g)}</span><div class="case">${T.LIST.filter((a) => a.group === g).map((a) => { const q = T.progress(b, a); return `<div>${medal(a.key, 72, q.tier || 'plain', !q.tier)}<b>${esc(a.name)}</b><small>${esc(q.how)}</small>${q.text ? `<i class="bar" role="img" aria-label="${q.text}"><i style="width:${Math.round(q.frac * 100)}%"></i></i><small>${q.text}</small>` : ''}</div>`; }).join('')}</div></div>`).join('')}`, '<button class="btn pri fill" data-go="close">Done</button>', true);
     },
     word(pr) { return pr < 3 ? 'world class' : pr < 6 ? 'expert' : pr < 10 ? 'strong' : pr < 16 ? 'solid club player' : pr < 26 ? 'improving' : 'learning'; },
 
@@ -274,6 +337,7 @@
       for (const e of s.log) if (e.t === 'open') seen.push(...e.tries); else if (e.t === 'move' && e !== s.log.find((x) => x.t === 'move')) seen.push(e.d);
       const ok = sealed && seen.every((r, i) => { const q = Dice.roll(s.secret, i); return q[0] === r[0] && q[1] === r[1]; });
       $('proof').innerHTML = `<p class="${ok ? 'good' : 'bad'}"><b>${ok ? `The secret matches its fingerprint, and all ${seen.length} rolls follow from it.` : 'Something does not match.'}</b></p>`;
+      if (ok && !s.result.checked) { s.result.checked = 1; this.play.save(); this.earn('checked'); }
     },
     rules() {
       const h = (t, x) => `<div><span class="lab" style="margin-bottom:3px">${t}</span><p>${x}</p></div>`;
@@ -294,7 +358,7 @@
       Sound.wake();
       const f = {
         close: () => this.close(), resume: () => this.resume(), bot: () => this.newMatch('bot'), two: () => this.newMatch('two'), begin: () => this.startNew(),
-        learn: () => root.BG.Learn.list(this), boards: () => this.boards(), stats: () => this.stats(), settings: () => this.settings(), menu: () => (root.BG.Learn.active ? root.BG.Learn.exit() : this.menu()), hint: () => p.hint(),
+        learn: () => root.BG.Learn.list(this), boards: () => this.boards(), stats: () => this.stats(), trophies: () => this.trophies(), settings: () => this.settings(), menu: () => (root.BG.Learn.active ? root.BG.Learn.exit() : this.menu()), hint: () => p.hint(),
         dice: () => this.dice(), verify: () => this.verify(), rules: () => this.rules(), full: () => this.full(), resign: () => this.resign(), 'resign-yes': () => this.resign(true),
         home: () => this.home(), next: () => this.nextGame(), review: () => { this.close(); p.review(p.s); },
         'clear-stats': () => { if (b.dataset.sure) { Store.clearStats(); this.stats(); } else { b.dataset.sure = 1; b.textContent = 'Really clear?'; } },
@@ -312,14 +376,19 @@
       const plates = '<i class="chip"></i><div class="who">You<small></small></div><div class="pip"><b>167</b><span>pips</span></div><div class="score"><b>0</b></div>';
       for (const id of ['plate0', 'plate1']) if (!$(id).innerHTML) $(id).innerHTML = plates;
       this.fit();
-      this.home();
+      let back = false; // a refresh in the middle of a game goes straight back to it
+      try { back = !!sessionStorage.getItem('backgammon.playing') && !!Store.loadMatch(); } catch (_) { /* start at home */ }
+      if (back) this.resume(); else this.home();
+      Store.onSync = () => { if (this.screen === 'home' && !sheet.open && !(root.BG.Learn && root.BG.Learn.active)) { this.look(); this.home(); } };
       new ResizeObserver(() => this.fit()).observe(app);
       document.fonts && document.fonts.ready.then(() => this.fit());
       document.addEventListener('click', (e) => {
         const b = e.target.closest('[data-go]'); if (b) return this.go(b.dataset.go, b);
+        const no = e.target.closest('.lock'); if (no) { $('why').textContent = no.dataset.why; $('why').scrollIntoView({ block: 'nearest' }); return; }
         const bd = e.target.closest('[data-board]'), st = e.target.closest('[data-set]');
         if (bd) { Store.set('board', bd.dataset.board); Sound.play('tick'); this.look(); sheet.querySelectorAll('[data-board]').forEach((x) => x.setAttribute('aria-pressed', x === bd)); this.paintSets(); }
         if (st) { Store.set('set', st.dataset.set || null); Sound.play('place'); this.look(false); sheet.querySelectorAll('[data-set]').forEach((x) => x.setAttribute('aria-pressed', x === st)); this.paintLooks(); }
+        const use = e.target.closest('[data-use]'); if (use) { Store.set('set', use.dataset.use); this.look(false); use.textContent = 'On the board'; use.disabled = true; Sound.play('place'); }
         if (e.target === sheet) this.close();
       });
       sheet.addEventListener('change', (e) => { const x = e.target; if (x.dataset.s) this.setting(x.dataset.s, x.type === 'checkbox' ? x.checked : x.value); });

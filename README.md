@@ -1,118 +1,112 @@
 # Backgammon
 
-A mobile-first backgammon game: a full official rules engine, match play with
-a doubling cube and the Crawford rule, four tiers of AI opponent, and
-cryptographically fair dice. No build step, no dependencies — open
-`index.html` in a browser or run the tiny static server.
-
-## Play it
+A complete backgammon game for phone, tablet and desktop. No build step, no
+dependencies, no accounts, no ads.
 
 ```
-npm run serve   # serves the app at http://localhost:8080
+npm run serve     # http://localhost:8080
+npm test          # rules, dice, matches, engine, lessons, trophies
+npm run test:browser   # plays whole games through the real page (needs Playwright)
 ```
 
-Or just open `index.html` directly in a browser. It's designed for a phone
-screen (portrait, safe-area aware, touch targets sized for fingers) but works
-fine on desktop too.
+Opening `index.html` straight from disk also works.
 
-## Rules implemented
+## What is in it
 
-Sourced against the U.S. Backgammon Federation's tournament rules and the
-standard reference rules used across the backgammon community (see
-citations below); this is match play, not money play, so the Jacoby rule
-and automatic doubles/beavers (money-game-only conventions) are intentionally
-not implemented.
+- **Nine opponents with different styles**, from Bibi, who is new to the game,
+  to Caspian, the Master. All of them play by the same rules and see only what
+  you see: the position, the dice on the table and the score.
+- **Two players** on one screen, with an option to turn the board around.
+- **Single games, matches to 1, 3, 5, 7 or 11, and unlimited play**, with or
+  without the doubling cube.
+- **Dice you can check.** See below.
+- **Tap or drag**, any legal order, one checker with both dice in one go, undo
+  one step at a time, confirm at the end of the turn.
+- **Hints, a coach, and a review** of every move afterwards, with your error
+  rate and how lucky you were.
+- **Trophies**: a medal for each opponent, achievements, a rating, and prizes to
+  play with.
+- **Eight short lessons** on the real board, from which way to move to when to
+  double.
+- **Boards and checkers** chosen separately, including a high-contrast board.
+- A match is saved after every action and picks up exactly where it stopped.
+- Works with keyboard and screen readers, and respects reduced motion.
 
-- **Setup**: 2 checkers on the 24-point, 5 on the 13-point, 3 on the 8-point,
-  5 on the 6-point, per side (30 checkers, 15 each).
-- **Movement**: a full legal-turn generator that enforces the official rule
-  that you must use both dice if any legal way exists to do so, and if only
-  one of two different dice can be played, you must play the higher one.
-- **Bar**: a checker on the bar must re-enter (in the opponent's home board)
-  before any other checker may move; a closed six-prime forfeits the roll.
-- **Bearing off**: only once all 15 checkers are in the home board; a die
-  bears off the matching point exactly, or the highest remaining point with
-  an oversized die once no checker sits on a higher point.
-- **Doubling cube**: starts centered at 1; either player may double before
-  rolling (not before the very first roll of a game, since that roll is also
-  what decides who moves first); the opponent accepts (and takes ownership of
-  the cube) or concedes the game at the pre-double value. No doubling twice
-  in a row.
-- **Crawford rule**: the game immediately after a player first reaches one
-  point from winning the match is played with no doubling allowed; normal
-  cube use resumes in every game after that.
-- **Scoring**: 1x for a normal win, 2x for a gammon (loser bore off nothing),
-  3x for a backgammon (loser bore off nothing and still has a checker on the
-  bar or in the winner's home board) — all multiplied by the cube's value.
-- **Opening roll**: each side rolls one die; the higher goes first and plays
-  both numbers as their first move; ties are re-rolled.
+## The dice
 
-## Fair dice
+Before the first roll of a game, 32 random bytes are drawn from the device's
+cryptographic generator. Every roll of that game follows from them, and their
+SHA-256 fingerprint is shown in **Menu, Dice record** from the start. When the
+game is over the 32 bytes are shown too, so anyone can confirm that no roll was
+chosen along the way:
 
-Every roll goes through `js/dice.js`, which uses the platform's
-cryptographically secure RNG:
+```
+fingerprint = SHA-256(secret)
+roll n      = bytes of SHA-256(secret + ":" + n), skipping bytes over 251;
+              the first two left give the dice as  byte % 6 + 1
+```
 
-- In the browser: `crypto.getRandomValues()` with manual rejection sampling
-  (`byte % 6` would slightly favor low faces, since 256 isn't a multiple of
-  6 — this discards out-of-range bytes so all six faces are exactly equally
-  likely).
-- In Node (tests, and any server-side use): `crypto.randomInt(1, 7)`, which
-  applies the same kind of rejection sampling internally.
+Skipping the bytes over 251 is what makes all six numbers exactly equally
+likely. The computer player runs separately and is never sent the secret; a test
+checks that.
 
-`test/dice.test.js` verifies this with a chi-square goodness-of-fit test over
-60,000 rolls, in addition to range/shape checks.
+## The rules
 
-## AI difficulty tiers
+The usual tournament rules, tested against an independent reading of them in
+`test/rules.test.js`:
 
-All four tiers only ever play strictly legal moves (from the same
-`Rules.generateTurns` the human plays against) — difficulty comes from move
-*quality*, not from bending any rules:
+- Both dice must be played if any order allows it. If only one can be, it is the
+  higher where there is a choice. The game only ever offers moves that keep to
+  this, in whichever order you like.
+- Opening: one die each, higher starts and plays both numbers, ties roll again.
+- Cube: before your roll, only if it is centred or yours. Dropping loses the
+  current stake. It is not offered in a 1-point match, in the Crawford game, or
+  when it could only help the opponent.
+- Crawford: the first game after someone reaches one point from winning is played
+  without the cube.
+- A gammon counts double, a backgammon triple. In unlimited play the Jacoby rule
+  applies: they count once until the cube has been turned.
 
-| Level | Approach |
+These follow the commonly published tournament rules. The federation sites
+themselves could not be opened from the environment this was written in, so if
+you need the letter of a particular federation's rulebook, check it there.
+
+## The computer player
+
+A small neural network, trained for this project by playing against itself. It
+starts from nothing but the rules. `training/` has the code and the measured
+results, including how it compares with GNU Backgammon, which was used only as a
+referee and contributes no data to this repository.
+
+The network estimates the chances of winning, winning a gammon and so on. On top
+of it sit a search over the coming rolls and cube decisions that take the match
+score into account. It runs on your device, in a background worker.
+
+Error rate, luck and the hints are this engine's opinion. It is strong, but it is
+not an oracle.
+
+## Layout
+
+| File | Purpose |
 |---|---|
-| Beginner | Picks a uniformly random legal turn. |
-| Intermediate | 1-ply heuristic (pip count, made points, blot exposure via a standard "shot count" table), sampling among its better options so it stays beatable. |
-| Advanced | The same heuristic, always playing its single best-scoring option. |
-| Expert | Shortlists its best few candidates by the 1-ply heuristic, then runs a shallow expectimax over all 21 possible dice rolls to estimate the opponent's best reply to each, and picks the move that comes out ahead after that. |
+| `js/rules.js` | Moves, legality, scoring of a finished game |
+| `js/dice.js` | Sealed dice |
+| `js/match.js` | One match as plain data and the only ways it may change |
+| `js/net.js`, `js/brain.js` | The engine and its weights |
+| `js/engine.js`, `js/worker.js` | Runs the engine off the main thread |
+| `js/geo.js`, `js/art.js` | Where everything sits, and painting it |
+| `js/board.js` | The board on screen: checkers, dice, cube, touch, keyboard |
+| `js/play.js` | Runs a match: turns, undo, hints, coach, review |
+| `js/learn.js`, `js/trophies.js`, `js/store.js`, `js/sound.js` | Lessons, trophies, saving, sound |
+| `js/app.js`, `app.css` | Screens around the board |
+| `training/` | How the network was made and measured |
 
-Cube decisions (offering/accepting a double) use a simple heuristic-score
-threshold per level — a deliberate simplification, not a real cube-equity
-rollout engine, but it makes sensible, difficulty-appropriate decisions.
+Everything you do is kept in this browser's local storage. When the game is
+published as a Claude artifact, it also keeps a copy in your own private part of
+that page's database, so trophies and the match in progress survive a cleared
+browser and follow you between devices. Nothing is sent anywhere else.
 
-`test/ai.test.js` includes a simulated-games check that Advanced and Expert
-win a clear majority of games against Beginner, so the tiers are verified to
-actually differ in strength, not just in name.
+## Licences
 
-## Architecture
-
-Framework-free, dependency-free JavaScript, split so the rules/AI can be unit
-tested in Node and reused as-is in the browser:
-
-- `js/rules.js` — board representation, legal move generation, move
-  application. Pure functions, no randomness, no UI.
-- `js/dice.js` — fair dice rolling.
-- `js/match.js` — score, doubling cube, and Crawford-rule state machine.
-- `js/ai.js` — the four difficulty tiers.
-- `js/game.js` — the turn state machine tying the above together
-  (framework-agnostic; drives itself via `setTimeout` for AI pacing, which is
-  configurable so it can also run instantly in tests).
-- `js/ui.js` — DOM rendering and touch/click interaction for the mobile UI.
-- `index.html` / `styles.css` — the mobile-first page and styling.
-
-## Tests
-
-```
-npm test
-```
-
-31 tests across the rules engine, dice fairness, match/cube/Crawford logic,
-the AI tiers, and full state-machine integration (simulated AI-vs-AI matches
-that exercise doubling, Crawford, and match completion end-to-end).
-
-## Sources consulted for the rules
-
-- U.S. Backgammon Federation tournament rules
-- Standard backgammon reference rules (bearing off, the doubling cube,
-  Crawford rule, entering from the bar, and gammon/backgammon scoring) as
-  described across usbgf.org, bkgm.com, and other widely-used backgammon
-  reference sites.
+The fonts in `fonts/` (Rozha One and Hanken Grotesk) are under the SIL Open Font
+License; the licence texts are beside them.

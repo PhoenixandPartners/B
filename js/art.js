@@ -173,6 +173,12 @@
     });
     return paint(W, H, o.stops, (x, y, i) => o.base + haze[i] * o.cloud + warp[i] * o.cloud * 0.6 - sum[i]);
   }
+  function flecks(c, seed, n, colour, alpha) {
+    const g = c.getContext('2d'), r = rng(seed);
+    for (let i = 0; i < n; i++) { const x = r() * c.width, y = r() * c.height, q = 0.35 + r() * r() * 1.1; g.globalAlpha = alpha * (0.3 + r() * 0.7); g.fillStyle = colour; g.fillRect(x, y, q * 1.3, q); }
+    g.globalAlpha = 1;
+    return c;
+  }
   const STONES = {
     carrara: () => marble({ W: 840, H: 600, seed: 208, base: 0.84, cloud: 0.09, veins: [[4, -2, 0.62, 2.6, 0.3, 0.42, 26], [7, -5, 0.5, 1.4, 0.26, 0.14, 12], [3, 4, 0.7, 1.2, 0.2, 0.08, 14]], stops: even('#4d555e', '#878e95', '#bfc3c6', '#e3e3e1', '#f7f5f1') }),
     marquina: () => marble({ W: S, H: S, seed: 301, base: 0.1, cloud: 0.05, veins: [[3, 2, 0.6, 2.4, -0.95, -0.12, 9], [2, -4, 0.55, 1.3, -0.6, -0.06, 7], [6, 3, 0.5, 0.9, -0.4, 0, 5]], stops: even('#09090b', '#1c1c20', '#4a494b', '#a5a09a', '#f0eadf') }),
@@ -184,6 +190,21 @@
       });
     },
     turquoise: () => marble({ W: S, H: S, seed: 324, base: 0.58, cloud: 0.13, veins: [[3, 5, 0.8, 1.6, 0.34, 0.1, 9], [6, -4, 0.7, 1.1, 0.3, 0.04, 7], [9, 5, 0.6, 0.8, 0.2, 0, 5]], stops: even('#4a3a22', '#1c6c6e', '#1f9294', '#38b0ad', '#80d3c8') }),
+    lapis: () => {                        // deep blue with pale wisps and flecks of pyrite
+      const c = marble({ W: S, H: S, seed: 341, base: 0.42, cloud: 0.2, veins: [[4, 3, 0.9, 1.1, -0.26, -0.1, 12], [2, -5, 0.8, 0.9, -0.16, 0, 6]], stops: even('#0a1547', '#132a7a', '#1f419f', '#4a72c4', '#b9c8ea') });
+      return flecks(c, 341, 700, '#f0cb62', 1);
+    },
+    goldleaf: () => {                     // laid in small squares, so faint laps and creases show
+      const a = noise(S, S, 5, 5, 5, 351, 0.6), b = noise(S, S, 12, 12, 3, 352), r = rng(353), n = 4, tone = new Float32Array(n * n).map(() => r() - 0.5), q = S / n;
+      return paint(S, S, even('#7d5212', '#b27c22', '#d3a03a', '#e9c365', '#f9e5a6'), (x, y, i) => {
+        const u = x + b[i] * 3, v = y + a[i] * 4, cx = ((u / q + n) | 0) % n, cy = ((v / q + n) | 0) % n, lap = Math.min(((u % q) + q) % q, ((v % q) + q) % q);
+        return 0.5 + a[i] * 0.13 + tone[cy * n + cx] * 0.12 + (lap < 4 ? 0.12 * (1 - lap / 4) : 0) + b[i] * 0.07;
+      });
+    },
+    lacquer: () => {                      // midnight urushi: near black, deep blue, dusted with gold
+      const a = noise(S, S, 3, 3, 4, 361);
+      return flecks(paint(S, S, even('#04081a', '#080e28', '#0d1636', '#142046'), (x, y, i) => 0.45 + a[i] * 0.4), 362, 1700, '#e2b24c', 0.55);
+    },
     saffron: () => {
       const a = noise(S, S, 3, 60, 3, 331, 0.7), b = noise(S, S, 5, 5, 4, 332);
       return paint(S, S, even('#8e4a0a', '#c57a14', '#df9a26', '#eeb748', '#f8d488'), (x, y, i) => 0.52 + a[i] * 0.2 + b[i] * 0.16);
@@ -193,7 +214,7 @@
   function material(m) {
     if (m.kind === 'flat') return { flat: m.colour };
     if (WOODS[m.kind]) return { tex: once('wood-' + m.kind, () => wood(WOODS[m.kind])), sx: GX, sy: GY, wood: true };
-    if (STONES[m.kind]) { const k = m.kind === 'carrara' ? 1.35 : 0.62; return { tex: once(m.kind, STONES[m.kind]), sx: k, sy: k, slab: m.kind === 'carrara' }; }
+    if (STONES[m.kind]) { const k = m.kind === 'carrara' ? 1.35 : 0.62; return { tex: once(m.kind, STONES[m.kind]), sx: k, sy: k, slab: m.kind === 'carrara', leaf: m.kind === 'goldleaf' }; }
     return { tex: dyed(m.kind, m.colour, m.depth), sx: m.kind === 'brushed' ? 2 : 0.5, sy: 0.5 };
   }
   // Fills the current path. (x, y) pins the texture; down turns the grain to run vertically; ox, oy pick another part of the tile.
@@ -256,6 +277,12 @@
       field: { kind: 'flat', colour: '#6d8299' },
       points: [{ kind: 'flat', colour: '#1d4270' }, { kind: 'flat', colour: '#ecb23c' }],
       shape: { base: 0.92, tip: 0.02 }, edge: { colour: '#0a1b2c', w: 1 } },
+    { key: 'master', name: "The Master's table", blurb: 'Midnight lacquer, gold leaf and lapis lazuli', set: 'cherry', prize: 'caspian',
+      ui: { table: '#0a5240', table2: '#04261f', panel: '#073629', panel2: '#0f6850', ink: '#fbf3dc', dim: '#c4e6d7', line: '#1f7d62', accent: '#f3c85b', accentInk: '#2b1c02', glow: '#74fbff' },
+      cloth: 'malachite',
+      frame: { mat: { kind: 'lacquer' }, hi: '#9fb4ff', lo: '#000005', gloss: 0.62, inlay: '#dcb04c', crest: 'lion' }, ink: '#f6dc98', metal: '#dcae4c',
+      field: { kind: 'lacquer' }, points: [{ kind: 'lapis' }, { kind: 'goldleaf' }],
+      shape: { base: 0.84, tip: 0.02, ogee: true, dot: 0.13 }, edge: { colour: '#e2b955', w: 1.1, metal: true } },
   ];
   const board = (key) => BOARDS.find((b) => b.key === key) || BOARDS[0];
 
@@ -416,6 +443,15 @@
       const sw = Math.max(px, 0.8), hw = Math.min(bar.w * 0.56, 34), hh = Math.min(cw * 0.86, 46), e = Math.max(1, fy * 0.06);
       line(g, cx, 0, cx, h, css(F.lo, 0.85), sw); line(g, cx + sw, 0, cx + sw, h, css(F.hi, 0.3), px);
       for (const t of [0.13, 0.87]) hinge(g, cx - hw / 2, bar.y + bar.h * t - hh / 2, hw, hh, B.metal, px);
+      if (F.crest) {
+        const r = Math.min(bar.w * 0.42, 40), q = Math.max(0.9, r * 0.05), gilt = tint(emblem(EMBLEMS[F.crest], Math.max(8, Math.round(r * 1.75 * res)), true), F.inlay), gold = material({ kind: 'goldleaf' });
+        g.beginPath(); g.arc(cx, geo.cy, r + q * 1.6, 0, TAU); fill(g, gold, cx, geo.cy, false); g.beginPath(); g.arc(cx, geo.cy, r, 0, TAU); fill(g, frame, cx, geo.cy, false, 60, 90);
+        g.beginPath(); g.arc(cx, geo.cy, r - q * 1.7, 0, TAU); g.strokeStyle = css(F.inlay, 0.7); g.lineWidth = Math.max(px, q * 0.5); g.stroke();
+        g.drawImage(gilt, cx - r * 0.875, geo.cy - r * 0.875, r * 1.75, r * 1.75);
+        const f = fx * 0.36; g.strokeStyle = css(F.inlay, 0.55); g.lineWidth = Math.max(px, 0.6); g.strokeRect(f, f, w - 2 * f, h - 2 * f);
+        g.fillStyle = css(F.inlay);
+        geo.points.forEach((p, i) => { if (i % 6 && i !== 0) { const o = geo.points[i - 1]; g.beginPath(); g.arc((p.x + o.x) / 2, p.top ? T / 2 : h - T / 2, Math.max(0.8, fy * 0.05), 0, TAU); g.fill(); } });
+      }
       const rim = g.createLinearGradient(0, 0, w, h);
       rim.addColorStop(0, css(F.hi, 0.6)); rim.addColorStop(0.42, css(F.hi, 0.22)); rim.addColorStop(0.55, css(F.lo, 0.3)); rim.addColorStop(1, css(F.lo, 0.7));
       rr(g, 0, 0, w, h, R); g.lineWidth = e * 2; g.strokeStyle = rim; g.stroke();
@@ -522,6 +558,11 @@
       if (B.flat) continue;
       const v = r() - 0.5;                // no two pieces quite the same tone
       path(); g.fillStyle = v > 0 ? `rgba(255,245,225,${v * 0.1})` : `rgba(20,8,0,${-v * 0.1})`; g.fill();
+      if (mat.leaf) {                     // metal answers the light: a gleam that sits a little differently on each point
+        const q = cw * s.base * 0.5, t = 0.25 + r() * 0.3, gl = g.createLinearGradient(p.x - q, p.y, p.x + q, p.y + dir * geo.ph * 0.5);
+        gl.addColorStop(0, 'rgba(255,240,190,.12)'); gl.addColorStop(t, 'rgba(255,247,214,.42)'); gl.addColorStop(t + 0.22, 'rgba(255,240,190,.04)'); gl.addColorStop(1, 'rgba(70,34,0,.26)');
+        path(); g.fillStyle = gl; g.fill();
+      }
       g.save(); path(); g.clip(); g.translate(0.6, 0.8); path(); g.lineWidth = 2.4 * Math.max(px, 0.6); g.strokeStyle = s.raise ? 'rgba(255,250,235,.28)' : 'rgba(0,0,0,.3)'; g.stroke(); g.restore();
       if (B.edge && B.edge.metal) { g.save(); g.translate(-0.4, -0.5); path(); g.restore(); g.lineWidth = px; g.strokeStyle = 'rgba(255,238,200,.7)'; g.stroke(); }
     }
@@ -532,6 +573,7 @@
   }
 
   // ---------------------------------------------------------------- turned and cut pieces, lit per pixel
+  const specks = () => once('specks', () => { const r = rng(97); return noise(256, 256, 128, 128, 1, 96).map((v) => (v > 0.55 && r() > 0.45 ? 1 : 0)); });
   const cloudB = () => once('cloudB', () => noise(256, 256, 4, 4, 4, 95));
   function at(a, u, v) {                  // smooth lookup in a seamless 256 noise tile, u and v in tiles
     u = (u - Math.floor(u)) * 256; v = (v - Math.floor(v)) * 256;
@@ -545,6 +587,10 @@
     pearl: (u, v) => { const a = at(cloudB(), u * 0.16 + 0.4, v * 0.16), b = at(mottle(), u * 0.22 + a * 0.4, v * 0.3 + a * 0.3); return 0.5 + 0.46 * Math.sin(b * 8 + u * 1.5 - v * 2); },
     stone: (u, v) => { const a = at(cloudB(), u * 0.2, v * 0.2 + 0.5), b = at(mottle(), u * 0.35 + a * 0.3, v * 0.35 + 0.2); return 0.5 + a * 0.34 + b * 0.4; },
     fine: (u, v) => 0.5 + at(mottle(), u * 0.4 + 0.6, v * 0.4) * 0.3,
+    shell: (u, v) => { const a = at(cloudB(), u * 0.16 + 0.2, v * 0.16 + 0.7); return 0.42 + smooth(0.05, 0.75, at(mottle(), u * 0.3 + a * 0.4, v * 0.3 + 0.35)) * 0.5 + a * 0.1; },
+    feather: (u, v) => { const w = at(cloudB(), u * 0.2 + 0.3, v * 0.2) * 0.9, b = Math.sin((v * 1.6 + Math.abs(u) * 0.5) * 8 + w * 3); return 0.66 - smooth(0.5, 0.95, b) * 0.34 * (0.55 + w * 0.6) + at(mottle(), u * 0.5, v * 0.5) * 0.12; },
+    leaf: (u, v) => { const a = at(mottle(), u * 0.35 + 0.2, v * 0.35 + 0.1), b = at(cloudB(), u * 0.5 + 0.4, v * 0.5); return 0.52 + a * 0.3 + b * 0.1 - Math.pow(Math.max(0, 1 - Math.abs(b) * 9), 3) * 0.16; },
+    dust: (u, v) => { const n = at(specks(), u * 0.32 + 0.5, v * 0.32 + 0.5); return 0.42 + at(mottle(), u * 0.25 + 0.4, v * 0.25) * 0.3 + (n > 0.62 ? n * 0.55 : 0); },
   };
   const PIECES = {                        // name, light side, dark side
     ivory: ['Ivory & ebony',
@@ -570,7 +616,42 @@
       { stops: even('#052a1e', '#0a3d2b', '#10523a', '#1c6a4c', '#3b8a67'), pattern: 'stone', gloss: 0.95, sheen: 0.3, glow: 0.3, ring: '#e9dca6', edge: '#01110b', pip: '#f2ecc6', cut: 'dome' }],
     contrast: ['High contrast', { flat: '#ffffff', ring: '#000000', edge: '#000000', pip: '#000000' }, { flat: '#0a0a0a', ring: '#ffffff', edge: '#ffffff', pip: '#ffffff' }],
   };
+  // Won from the opponents: each pair in its owner's colours, with the owner's emblem let into the centre.
+  const PRIZE = {
+    bibi: ['Bibi', 'chick',
+      { stops: even('#e3c667', '#f2da8b', '#f8e6a6', '#fcefc0', '#fff8dc'), pattern: 'swirl', gloss: 0.85, sheen: 0.2, ring: '#1d5a78', edge: '#4b3a10', pip: '#174b66' },
+      { stops: even('#04212e', '#08303f', '#0c3d50', '#124c62', '#1f647c'), pattern: 'swirl', gloss: 0.85, sheen: 0.26, ring: '#ffe08a', edge: '#010d13', pip: '#ffe9ad' }],
+    rosa: ['Rosa', 'hare',
+      { stops: even('#e6bfc0', '#f1d5d4', '#f8e3e0', '#fbeeea', '#fff9f6'), pattern: 'stone', gloss: 0.85, sheen: 0.22, ring: '#7c1f3f', edge: '#4d1526', pip: '#741b3a' },
+      { stops: even('#2a0413', '#40081f', '#560e2b', '#6d1739', '#8c2b50'), pattern: 'stone', gloss: 0.9, sheen: 0.28, ring: '#fbdcd8', edge: '#120108', pip: '#fdeae6' }],
+    otto: ['Otto', 'bee',
+      { stops: even('#c8891c', '#e2aa3a', '#f1c25c', '#f8d684', '#ffeab4'), pattern: 'stone', gloss: 0.9, sheen: 0.24, glow: 0.35, ring: '#3b1f08', edge: '#2e1604', pip: '#2e1606' },
+      { stops: even('#0f0703', '#1c0e06', '#2a160a', '#3a2010', '#4d2d18'), pattern: 'ivory', gloss: 0.6, sheen: 0.22, ring: '#f7c454', edge: '#040100', pip: '#fbd67e' }],
+    mei: ['Mei', 'tortoise',
+      { stops: even('#b9cba2', '#cfdcbc', '#dee8cf', '#e9f0de', '#f7faf0'), pattern: 'stone', gloss: 0.85, sheen: 0.22, ring: '#27502f', edge: '#20341c', pip: '#224a2b' },
+      { stops: [[0, '#120804'], [0.5, '#241107'], [0.68, '#4a260d'], [0.84, '#8b4f18'], [1, '#c8842f']], pattern: 'shell', gloss: 0.95, sheen: 0.24, glow: 0.2, ring: '#e4eccf', edge: '#060200', pip: '#eef3dd' }],
+    felix: ['Felix', 'cat',
+      { stops: even('#e9b9a2', '#f4d0bd', '#fae0d1', '#fdece2', '#fff8f3'), pattern: 'swirl', gloss: 0.95, sheen: 0.22, ring: '#b23b22', edge: '#4f1c10', pip: '#a8351d' },
+      { stops: even('#070508', '#0f0b10', '#19131a', '#251c26', '#372b38'), pattern: 'swirl', gloss: 0.95, sheen: 0.24, ring: '#ffb79b', edge: '#000000', pip: '#ffcab4' }],
+    zara: ['Zara', 'hawk',
+      { stops: [[0, '#a9794a'], [0.3, '#d9bd95'], [0.55, '#eddcbf'], [1, '#fbf3e2']], pattern: 'feather', gloss: 0.5, sheen: 0.2, ring: '#1f3b66', edge: '#3a2412', pip: '#1c365e' },
+      { stops: even('#060e1d', '#0c1a33', '#132748', '#1c365f', '#2f5080'), pattern: 'feather', gloss: 0.6, sheen: 0.26, ring: '#f0dcb6', edge: '#010409', pip: '#f6e8cc' }],
+    idris: ['Idris', 'fox',
+      { stops: even('#dda36c', '#ecbf90', '#f5d3ae', '#fae4ca', '#fff4e6'), pattern: 'ivory', gloss: 0.7, sheen: 0.22, ring: '#1c5140', edge: '#4c260c', pip: '#184839' },
+      { stops: even('#03180f', '#07261a', '#0b3426', '#114434', '#205c48'), pattern: 'stone', gloss: 0.85, sheen: 0.26, ring: '#ffc08a', edge: '#000a06', pip: '#ffd0a6' }],
+    vera: ['Vera', 'owl',
+      { stops: even('#cfc3e2', '#ded5ec', '#ebe4f3', '#f3eef8', '#fdfaff'), pattern: 'pearl', gloss: 0.8, sheen: 0.26, ring: '#3f2c80', edge: '#2c2148', pip: '#372672' },
+      { stops: even('#0e0828', '#180f3c', '#231751', '#302167', '#4a3888'), pattern: 'pearl', gloss: 0.85, sheen: 0.28, ring: '#f3cf77', edge: '#040112', pip: '#f8dd9b' }],
+    caspian: ['Caspian', 'lion',
+      { stops: even('#a8741d', '#d2a03a', '#ebc25f', '#f6d988', '#fff2c4'), pattern: 'leaf', gloss: 0.7, sheen: 0.3, ring: '#6a0d1c', ring2: '#6a0d1c', edge: '#331803', pip: '#5e0a18', strong: 0.3 },
+      { stops: [[0, '#1d0206'], [0.45, '#33060d'], [0.7, '#4d0b15'], [0.86, '#64131d'], [0.93, '#c9952f'], [1, '#ffe39a']], pattern: 'dust', gloss: 1, sheen: 0.3, ring: '#f6d37a', ring2: '#dcae4c', edge: '#0b0002', pip: '#f8da8d', strong: 0.46 }],
+  };
   const SETS = Object.keys(PIECES).map((key) => ({ key, name: PIECES[key][0] }));
+  const PRIZES = Object.keys(PRIZE).map((from) => {
+    const [name, mark, ...pair] = PRIZE[from], key = 'prize-' + from;
+    PIECES[key] = [`${name}'s checkers`, ...pair.map((m) => ({ ...m, mark }))];
+    return { key, name: PIECES[key][0], from };
+  });
   const piece = (key, side) => (PIECES[key] || PIECES.ivory)[side ? 2 : 1];
 
   const WARM = [0.2, 0, -0.28];
@@ -618,7 +699,7 @@
     let c = sprites.get(key);
     if (c) sprites.delete(key); else c = fn();
     sprites.set(key, c);
-    if (sprites.size > 160) sprites.delete(sprites.keys().next().value);
+    if (sprites.size > 400) sprites.delete(sprites.keys().next().value);
     return c;
   }
   // Runs shader(data, k, x, y, scale) over a W x H canvas, at double size for small pieces so fine lines stay clean.
@@ -641,17 +722,27 @@
         g.beginPath(); g.arc(R, R, R * 0.5, 0, TAU); g.strokeStyle = side ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.45)'; g.lineWidth = Math.max(dpr, R * 0.05); g.stroke();
         return c;
       }
-      const colour = surface(m), slope = profile(m.cut || 'dished'), ring = rgb(m.ring), edge = rgb(m.edge), ct = Math.cos(side ? 0.7 : -0.5), st = Math.sin(side ? 0.7 : -0.5);
-      return render(N, N, (d, k, px, py, ss) => {
+      const colour = surface(m), slope = profile(m.cut || 'dished'), ring = rgb(m.ring), ring2 = rgb(m.ring2 || m.ring), edge = rgb(m.edge), ct = Math.cos(side ? 0.7 : -0.5), st = Math.sin(side ? 0.7 : -0.5);
+      const disc = render(N, N, (d, k, px, py, ss) => {
         const x = (px - R) / R, y = (py - R) / R, r = Math.sqrt(x * x + y * y) + 1e-6, a = clamp((1 - r) * R * ss + 0.5);
         if (a <= 0) return;
         colour(x * ct + y * st, y * ct - x * st);
         const i = (1 - smooth(ringW * 0.8, ringW * 0.8 + 0.7 / R, Math.abs(r - 0.835))) * 0.92, e = smooth(1 - edgeW - 0.5 / R, 1 - edgeW * 0.35, r) * 0.85;
-        for (let c = 0; c < 3; c++) C[c] = mix(mix(C[c], ring[c], i), edge[c], e);
+        const i2 = m.ring2 ? (1 - smooth(ringW * 0.5, ringW * 0.5 + 0.7 / R, Math.abs(r - 0.64))) * 0.7 : 0;
+        for (let c = 0; c < 3; c++) C[c] = mix(mix(mix(C[c], ring[c], i), ring2[c], i2), edge[c], e);
         const q = slope[Math.min(1024, (r * 1024) | 0)] / r;
         light(d, k, m, x, y, x * q, y * q, a, (x * 0.604 + y * 0.797) / r);
       });
+      if (m.mark) inlay(disc, m, R, dpr);
+      return disc;
     });
+  }
+  // Lets the owner's emblem into the middle of a prize checker: a shallow cut filled with the ring colour, quieter on small pieces.
+  function inlay(disc, m, R, dpr) {
+    const g = disc.getContext('2d'), n = Math.max(6, Math.round(R * (m.ring2 ? 1.08 : 1.24))), o = R - n / 2, draw = (colour, a, q) => { g.globalAlpha = a; g.drawImage(tint(emblem(EMBLEMS[m.mark], n, true), colour), o + q * dpr, o + q * dpr); };
+    const pale = lum(m.ring) < 0.3, a = (m.strong || (pale ? 0.3 : 0.25)) * smooth(5, 18, R / dpr);
+    draw('#000000', a * 0.4, -0.45); draw('#ffffff', a * (pale ? 0.75 : 0.25), 0.5); draw(m.ring, a, 0);
+    g.globalAlpha = 1;
   }
 
   function checkerEdge(setKey, side, w, h, { dpr = 2 } = {}) {
@@ -726,6 +817,222 @@
     });
   }
 
+  // ---------------------------------------------------------------- medallions
+  // Emblems live in a 100 x 100 box. Each layer is [colour, path, {w: stroke width, m: mirrored too, t: text, s: text size}].
+  // Colours: a main, b second, c the dark detail (also cut out of the unearned version), d a small accent.
+  const O = (x, y, r, q = r) => `M${x - r} ${y}a${r} ${q} 0 1 0 ${2 * r} 0a${r} ${q} 0 1 0 ${-2 * r} 0Z`;
+  const petals = (n, inner, outer, cy = 50, point = 0.99, lean = 0.5) => {   // a ring of locks: point 1 is round, less is sharper
+    let d = '';
+    for (let i = 0; i < n; i++) {
+      const at = (k, r) => { const a = ((i + k) / n) * TAU - Math.PI / 2; return `${(50 + Math.cos(a) * r).toFixed(1)} ${(cy + Math.sin(a) * r).toFixed(1)}`; };
+      d += `${i ? 'L' : 'M'}${at(0, inner)}Q${at(lean * 0.24, outer * point)} ${at(lean, outer)}Q${at(1 - (1 - lean) * 0.24, outer * point)} ${at(1, inner)}`;
+    }
+    return d + 'Z';
+  };
+  const BONE = '#f6ead0', GILT = '#f0bd4f', INK = '#20140f';
+  const EMBLEMS = {
+    // The nine opponents.
+    chick: { g: '#2c86a6', a: '#ffd34f', b: BONE, c: INK, d: '#ef7d2c', layers: [
+      ['a', 'M50 24C48 19 44 16 39 16C43 18 44 21 45 24ZM50 24C50 18 53 13 58 12C56 16 56 20 55 25Z'],
+      ['a', O(50, 46, 24)], ['a', 'M27 48C20 46 16 49 14 54C19 57 24 57 29 54Z', { m: 1 }],
+      ['c', O(40.5, 43, 3.6), { m: 1 }], ['d', 'M50 46L57 51L50 57L43 51Z'],
+      ['b', 'M23 58L31 64L38 57L45 65L52 58L59 65L66 57L72 64L77 58C78 74 66 86 50 86C34 86 22 74 23 58Z'] ] },
+    hare: { z: 0.94, g: '#a34463', a: '#f6e9d3', b: '#e39a94', c: '#3a1620', d: '#ffffff', layers: [
+      ['a', 'M47 50C32 42 20 24 24 6C38 10 49 28 52 46ZM52 47C50 29 58 11 73 6C79 24 70 42 56 51Z'],
+      ['b', 'M43 41C35 34 29 24 29 14C37 19 44 29 47 40ZM56 41C56 30 61 20 70 14C71 25 66 35 58 42Z'],
+      ['a', 'M50 39C62 39 70 46 72 56C78 60 79 69 74 75C69 84 60 89 50 89C40 89 31 84 26 75C21 69 22 60 28 56C30 46 38 39 50 39Z'],
+      ['b', O(32.5, 71, 5, 4), { m: 1 }], ['c', O(38, 58.5, 5, 6), { m: 1 }], ['d', O(39.6, 56.2, 1.7) + O(63.6, 56.2, 1.7)],
+      ['c', 'M44.5 68.5C47 67 53 67 55.5 68.5C55.5 71.5 52.5 74 50 75C47.5 74 44.5 71.5 44.5 68.5Z'], ['c', 'M50 74V77C48 81 44 81.5 41 79.5M50 77C52 81 56 81.5 59 79.5', { w: 2 }] ] },
+    bee: { g: '#2f7f74', a: '#f9b62f', b: '#f3f4e6', c: '#2a180d', layers: [
+      ['b', 'M46 43C38 26 20 16 13 24C7 34 26 48 45 47Z', { m: 1 }], ['b', 'M45 48C31 47 18 55 21 63C26 70 40 61 47 52Z', { m: 1 }],
+      ['c', 'M47 26C46 20 42 16 37 15M53 26C54 20 58 16 63 15', { w: 2.6 }], ['c', O(50, 30, 8.5, 7.5)],
+      ['a', 'M50 36C59 36 63 41 62 47C67 51 67 62 63 70C60 77 54 83 50 88C46 83 40 77 37 70C33 62 33 51 38 47C37 41 41 36 50 36Z'],
+      ['c', 'M36.5 50C45 54.5 55 54.5 63.5 50C65 53 65.5 55 65.4 57.5C55 62.5 45 62.5 34.6 57.5C34.5 55 35 53 36.5 50ZM35.6 65C45 70 55 70 64.4 65C64 68 63 71 61 74C54 77.5 46 77.5 39 74C37 71 36 68 35.6 65Z'] ] },
+    tortoise: { g: '#c08a35', a: '#2f6b4a', b: '#8fb866', c: '#173a28', layers: [
+      ['b', 'M70 60C74 58 74 50 75 44C76 36 83 33 88 37C93 42 91 50 85 52C83 60 80 66 72 69Z'],
+      ['b', 'M24 62H40L39 77C39 80 27 80 27 77ZM58 62H74L72 77C72 80 60 80 60 77Z'], ['b', 'M20 62C14 62 11 66 9 70C15 71 20 70 24 67Z'],
+      ['a', 'M16 63C16 40 31 26 47 26C63 26 78 40 78 63C78 67 74 69 70 69H24C20 69 16 67 16 63Z'],
+      ['b', 'M47 32L58 39V50L47 57L36 50V39Z'], ['b', 'M31 41V52L21 57C22 50 25 45 31 41ZM63 41V52L73 57C72 50 69 45 63 41ZM45 61L34 54.5L24 60V63H45ZM49 61L60 54.5L70 60V63H49Z'],
+      ['c', O(84, 42, 2)] ] },
+    cat: { g: '#e06a4c', a: '#241c26', b: '#c9566b', c: '#f8c93f', d: BONE, light: true, layers: [
+      ['a', 'M20 18C28 21 35 26 40 32C46 30 54 30 60 32C65 26 72 21 80 18C83 30 83 42 80 54C77 71 65 82 50 82C35 82 23 71 20 54C17 42 17 30 20 18Z'],
+      ['b', 'M25 25C29 27 33 30 35 34C31 36 28 39 26 43C24 37 24 31 25 25Z', { m: 1 }],
+      ['c', 'M27 51C32 43 42 44 45 54C39 59 31 59 27 51Z'], ['a', 'M36.5 46C39 49 39 55 36.8 57.5C34.4 55 34.2 49 36.5 46Z'],
+      ['c', 'M56 53C61 58 69 57 73 50', { w: 3.4 }], ['b', 'M45.5 63H54.5C54.5 66 52 68 50 69C48 68 45.5 66 45.5 63Z'],
+      ['d', 'M50 68V71C48 75 44 75 41 73M50 71C52 75 56 75 59 73', { w: 1.7 }], ['d', 'M33 66L15 62M33 70L16 72M67 66L85 62M67 70L84 72', { w: 1.6 }] ] },
+    hawk: { g: '#28497c', a: '#f2e4c8', b: '#8a4c26', c: '#1b1210', d: GILT, layers: [
+      ['a', 'M18 82C15 58 20 33 38 22C52 14 67 19 73 32L70 52C64 54 61 59 63 66C65 73 68 78 73 83L63 79L57 87L49 80L40 87L32 80L24 86Z'],
+      ['b', 'M18 82C15 58 20 33 38 22C50 15 63 18 70 27C58 26 50 32 46 41C41 52 42 66 32 80L24 86Z'],
+      ['d', 'M69 31C82 29 92 41 86 60C83 54 78 51 70 52C63 51 62 34 69 31Z'], ['c', 'M80 35C89 41 91 50 86 60C84.5 57 83 55 81 53.5C83 47 83 41 80 35Z'],
+      ['b', 'M59 47C61 57 58 66 51 72C50 63 51 54 54 46Z'], ['c', O(60, 38.5, 5.4)], ['d', O(61, 38, 2)], ['c', 'M47 30C55 28 64 31 70 36', { w: 4 }] ] },
+    fox: { z: 0.9, g: '#1f5e4d', a: '#ee7a2c', b: '#fbeed6', c: '#25130d', d: '#ffffff', layers: [
+      ['a', 'M13 13C26 17 36 25 41 33C47 31 53 31 59 33C64 25 74 17 87 13C90 30 88 45 82 56C74 68 59 75 50 89C41 75 26 68 18 56C12 45 10 30 13 13Z'],
+      ['c', 'M18.5 20C27 24 33 29 36 35C31 38 26 43 23 49C19 41 17 30 18.5 20Z', { m: 1 }],
+      ['b', 'M18 56C30 51 42 57 46 70L50 89C41 75 26 68 18 56Z', { m: 1 }],
+      ['c', 'M29 48C34 45 42 47 45 55.5C39 58.5 31 56 29 48Z', { m: 1 }], ['d', O(39, 50.5, 1.5) + O(62.4, 50.5, 1.5)], ['c', 'M42.5 80C45 76.5 55 76.5 57.5 80C57 85.5 53 90 50 91C47 90 43 85.5 42.5 80Z'] ] },
+    owl: { g: '#4b3a86', a: '#a9723c', b: '#f7e6c0', c: '#1f130c', d: GILT, layers: [
+      ['a', 'M22 15C30 22 39 25 50 25C61 25 70 22 78 15C83 28 82 42 81 54C80 74 67 87 50 87C33 87 20 74 19 54C18 42 17 28 22 15Z'],
+      ['b', 'M50 58C62 58 69 64 68 71C66 80 59 87 50 87C41 87 34 80 32 71C31 64 38 58 50 58Z'],
+      ['c', 'M40 69L43 72L46 69M47 75L50 78L53 75M54 69L57 72L60 69', { w: 2.2 }],
+      ['b', O(35, 44, 14.5), { m: 1 }], ['d', O(35, 44, 14.5), { m: 1, w: 3.4 }], ['c', O(36.5, 44, 7), { m: 1 }], ['b', O(39, 41.5, 2.2)], ['b', O(66, 41.5, 2.2)],
+      ['d', 'M50 47C53 50 55 53 55 57L50 66L45 57C45 53 47 50 50 47Z'] ] },
+    lion: { z: 0.96, g: '#8e1f31', a: '#f7c757', b: '#8f4212', c: '#3a1408', d: '#fff1d2', e: '#cf7a22', layers: [
+      ['b', petals(17, 30, 46, 50, 0.84, 0.62)], ['e', petals(15, 25, 39, 50, 0.86, 0.6)], ['a', 'M33 37C25 37 22 31 24 26C30 23 37 26 39 31Z', { m: 1 }], ['b', 'M33 34C29 34 27.5 31 28 29C31 28 34.5 29.5 35.5 32Z', { m: 1 }],
+      ['a', 'M50 25C60 25 68 31 70 42C71 51 66 57 65 64C64 74 57 81 50 81C43 81 36 74 35 64C34 57 29 51 30 42C32 31 40 25 50 25Z'],
+      ['e', 'M50 26C53 32 53 42 54 55H46C47 42 47 32 50 26Z'], ['d', 'M50 60C58 58 64 63 64 69C63 77 56 81 50 81C44 81 37 77 36 69C36 63 42 58 50 60Z'],
+      ['c', 'M33.5 47C37 43 43.5 44 46 50C41 52.5 36 51.5 33.5 47Z', { m: 1 }], ['d', O(41, 47.4, 1.6) + O(60.6, 47.4, 1.6)], ['c', 'M32.5 42.5C37 38.5 42.5 39.5 46.5 44', { m: 1, w: 2.4 }],
+      ['c', 'M40.5 57C46 55 54 55 59.5 57C59.5 62 54.5 66.5 50 68C45.5 66.5 40.5 62 40.5 57Z'], ['c', 'M50 67V71C47 75.5 42.5 75 39.5 73M50 71C53 75.5 57.5 75 60.5 73', { w: 2.3 }], ['b', 'M44.5 80C47 81.5 53 81.5 55.5 80L50 90Z'] ] },
+    // Achievements.
+    first: { g: '#1f6d5a', a: BONE, b: GILT, c: INK, layers: [
+      ['b', 'M30 74C20 66 16 52 20 38', { w: 2.4, m: 1 }],
+      ['b', 'M20 40C14 37 13 31 15 27C20 29 22 34 20 40ZM19 51C12 50 10 45 10 40C16 41 19 45 19 51ZM22 62C15 63 11 59 10 55C16 54 20 57 22 62ZM28 72C22 75 17 73 15 69C20 67 25 68 28 72ZM22 46C27 42 27 37 25 33C21 36 20 41 22 46ZM22 57C28 54 29 49 28 44C23 47 21 52 22 57ZM27 67C33 65 34 60 34 55C28 57 26 62 27 67Z', { m: 1 }],
+      ['a', 'M55 22V68H62V75H40V68H46V36L38 40V32C44 30 47 27 49 22Z'] ] },
+    gammon: { g: '#2f5a8f', a: BONE, b: '#b3283a', c: INK, d: BONE, layers: [
+      ['a', O(40, 41, 22)], ['c', O(40, 41, 14.5), { w: 2.2 }], ['b', O(60, 60, 22)], ['d', O(60, 60, 14.5), { w: 2.2 }] ] },
+    backgammon: { g: '#5b2f72', a: BONE, b: '#b3283a', c: INK, d: GILT, layers: [
+      ['a', O(50, 34, 18.5)], ['c', O(50, 34, 12), { w: 2 }], ['b', O(33, 61, 18.5)], ['a', O(33, 61, 12), { w: 2 }], ['d', O(67, 61, 18.5)], ['c', O(67, 61, 12), { w: 2 }] ] },
+    prime: { g: '#35618a', a: '#d9764a', b: BONE, c: '#4a1d10', layers: [
+      ['a', 'M18 30H30V38H40V30H60V38H70V30H82V78H18Z'], ['b', 'M16 78H84V84H16Z'],
+      ['c', 'M18 48H82M18 58H82M18 68H82M34 48V58M50 38V48M66 48V58M26 58V68M42 58V68M58 58V68M74 58V68M34 68V78M50 68V78M66 68V78', { w: 2.2 }] ] },
+    closeout: { g: '#6a3f1f', a: GILT, b: '#e6e9ec', c: INK, layers: [
+      ['b', 'M33 50V37C33 27 40 20 50 20C60 20 67 27 67 37V50', { w: 7.5 }], ['a', 'M26 46H74C77 46 78 48 78 50V77C78 80 76 82 73 82H27C24 82 22 80 22 77V50C22 48 23 46 26 46Z'],
+      ['c', 'M50 55A6 6 0 0 1 53.5 66L55.5 75H44.5L46.5 66A6 6 0 0 1 50 55Z'] ] },
+    comeback: { g: '#7b2447', a: BONE, b: GILT, c: INK, layers: [
+      ['a', 'M17 30L38 66L50 52L74 30', { w: 8.5 }], ['b', 'M60 19L86 17L84 43L76 35L69 27Z'], ['b', 'M20 80H80', { w: 4.5 }] ] },
+    shield: { g: '#274d8c', a: BONE, b: '#c23a3a', c: INK, layers: [
+      ['a', 'M50 15C59 21 69 24 80 24C81 49 74 74 50 87C26 74 19 49 20 24C31 24 41 21 50 15Z'], ['b', 'M50 24C57 28 64 31 72 32C72.4 39 72 46 70.5 52H50ZM29.5 52H50V77C39 70 32 62 29.5 52Z'] ] },
+    target: { z: 0.94, g: '#1f6b72', a: BONE, b: '#c8323c', c: '#4b2a14', d: GILT, layers: [
+      ['a', O(46, 54, 31)], ['b', O(46, 54, 24)], ['a', O(46, 54, 16.5)], ['b', O(46, 54, 9)], ['c', 'M46 54L76 24', { w: 3.8 }], ['d', 'M70 30L71 18L81 9L82 18L91 19L82 29Z'] ] },
+    star: { g: '#2b3f8f', a: GILT, b: '#fbe3a0', c: INK, layers: [
+      ['a', 'M50 11L61.5 36.5L89 39.5L68.5 58L74.5 85.5L50 71.5L25.5 85.5L31.5 58L11 39.5L38.5 36.5Z'], ['b', 'M50 11L50 52L38.5 36.5ZM89 39.5L50 52L61.5 36.5ZM74.5 85.5L50 52L68.5 58ZM25.5 85.5L50 52L50 71.5ZM11 39.5L50 52L31.5 58Z'] ] },
+    cube: { g: '#8a2130', a: BONE, b: '#cdb68a', c: '#4a0f14', layers: [
+      ['b', 'M27 27H73C77 27 79 29 79 33V77C79 81 77 83 73 83H27C23 83 21 81 21 77V33C21 29 23 27 27 27Z'], ['a', 'M27 18H73C77 18 79 20 79 24V70C79 74 77 76 73 76H27C23 76 21 74 21 70V24C21 20 23 18 27 18Z'], ['c', '', { t: '64', s: 44, y: 47 }] ] },
+    coins: { g: '#24644a', a: GILT, b: '#fbe09a', c: '#7a4a10', layers: [
+      ['a', 'M22 62V73C22 79 34 84 50 84C66 84 78 79 78 73V62ZM22 46V58C22 64 34 69 50 69C66 69 78 64 78 58V46ZM22 30V42C22 48 34 53 50 53C66 53 78 48 78 42V30Z'],
+      ['c', 'M22 44C24 50 36 54 50 54C64 54 76 50 78 44M22 60C24 66 36 70 50 70C64 70 76 66 78 60', { w: 2.4 }], ['b', O(50, 29, 28, 12)], ['a', O(50, 29, 19, 7)] ] },
+    dice: { g: '#3b7046', a: BONE, b: '#b22a36', c: INK, d: BONE, layers: [
+      ['b', 'M55 14L84 24C87 25 88 28 87 30L78 57C77 60 74 61 72 60L47 51Z'], ['d', O(72, 30, 3.6) + O(68, 47, 3.6)],
+      ['a', 'M22 35L51 31C54 31 57 33 57 36L61 68C61 71 59 74 56 74L25 78C22 78 19 76 19 73L15 42C15 39 18 36 22 35Z'],
+      ['c', O(27, 45, 3.7) + O(47, 42.5, 3.7) + O(38, 54.5, 3.7) + O(29.5, 66.5, 3.7) + O(49.5, 64, 3.7)] ] },
+    streak: { g: '#35285f', a: '#f0672b', b: '#ffcf4d', c: INK, layers: [
+      ['a', 'M52 10C56 24 74 34 77 54C80 74 67 88 50 88C33 88 21 75 23 57C24 47 30 41 33 32C38 36 41 41 41 46C49 38 53 25 52 10Z'], ['b', 'M52 45C54 54 64 58 64 70C64 80 58 86 50 86C42 86 36 80 36 71C36 64 40 61 42 55C45 58 46 61 47 63C50 58 52 52 52 45Z'] ] },
+    hundred: { g: '#a3582a', a: BONE, b: GILT, c: INK, layers: [
+      ['a', '', { t: '100', s: 46, y: 50 }], ['b', 'M22 72H78M32 80H68', { w: 4 }], ['b', 'M50 11L52.9 18.5L61 19L54.7 24.2L56.8 32L50 27.6L43.2 32L45.3 24.2L39 19L47.1 18.5Z'] ] },
+    book: { g: '#7d2635', a: BONE, b: '#d9b98a', c: '#5a3a22', d: GILT, layers: [
+      ['d', 'M13 30H87V76C74 74 60 76 50 81C40 76 26 74 13 76Z'], ['a', 'M50 33C42 26 30 24 18 25V70C30 69 42 71 50 77Z', { m: 1 }], ['b', 'M50 33C47 30 44 28.5 41 27.5V71.8C44 73 47 74.6 50 77Z'],
+      ['c', 'M24 36C30 36 34 37 38 39M24 46C30 46 34 47 38 49M24 56C30 56 34 57 38 59', { m: 1, w: 2.4 }] ] },
+    seal: { g: '#2d5f7e', a: '#c22f3b', b: GILT, c: BONE, light: true, layers: [
+      ['b', 'M36 56L25 88L38 82L46 91L52 62ZM64 56L75 88L62 82L54 91L48 62Z'], ['a', petals(12, 25, 32, 42)], ['a', O(50, 42, 26)], ['b', O(50, 42, 20), { w: 2 }], ['c', 'M39 42L47 50L62 34', { w: 5.6 }] ] },
+    compass: { g: '#23506b', a: BONE, b: '#e0483f', c: INK, d: GILT, layers: [
+      ['d', O(50, 50, 32), { w: 4 }], ['d', 'M50 12V22M50 78V88M12 50H22M78 50H88', { w: 4 }], ['b', 'M69 26L57 57L43 43Z'], ['a', 'M31 74L43 43L57 57Z'], ['c', O(50, 50, 4)] ] },
+    crown: { z: 0.9, g: '#5d2a7a', a: GILT, b: '#c8323c', c: '#6d3f0c', d: BONE, layers: [
+      ['a', 'M18 68L12 32L32 47L50 20L68 47L88 32L82 68Z'], ['a', 'M20 72H80V81H20Z'], ['a', O(12, 29, 5) + O(50, 17, 5.5) + O(88, 29, 5)], ['b', 'M50 50L57 58L50 66L43 58Z'], ['d', O(31, 60, 3.6), { m: 1 }] ] },
+    scales: { g: '#3f6b3a', a: GILT, b: BONE, c: INK, layers: [
+      ['a', 'M50 18V78M22 30H78', { w: 4.6 }], ['a', O(50, 18, 5.5) + 'M34 84C34 78 42 76 50 76C58 76 66 78 66 84Z'], ['a', 'M24 31L13 56M24 31L35 56', { m: 1, w: 2 }], ['b', 'M10 55H38C38 64 32 69 24 69C16 69 10 64 10 55Z', { m: 1 }] ] },
+    hourglass: { g: '#8a5426', a: BONE, b: GILT, c: INK, layers: [
+      ['a', 'M31 22H69C69 38 62 44 55 50C62 56 69 62 69 78H31C31 62 38 56 45 50C38 44 31 38 31 22Z'], ['b', 'M36 34H64C61 41 55 45 50 50C45 45 39 41 36 34ZM50 58C56 61 63 67 64 77H36C37 67 44 61 50 58Z'], ['b', 'M50 50V62', { w: 2.4 }],
+      ['b', 'M26 14H74C76 14 77 16 77 18C77 21 76 23 74 23H26C24 23 23 21 23 18C23 16 24 14 26 14ZM26 77H74C76 77 77 79 77 82C77 84 76 86 74 86H26C24 86 23 84 23 82C23 79 24 77 26 77Z'] ] },
+  };
+  const TIERS = { bronze: ['#7a3d1c', '#a85c30', '#c67a47', '#e0a074', '#f3c9a6'], silver: ['#7d858e', '#a5adb6', '#c6ccd3', '#dfe4e9', '#f8fafc'], gold: ['#9a6714', '#c98f27', '#e6b545', '#f5d079', '#fdebb8'] };
+
+  // The emblem alone on a clear canvas. mono draws it as a plain cut-out, for the unearned socket and for engraving.
+  function emblem(E, N, mono) {
+    const c = make(N, N), g = c.getContext('2d'), k = N / 100, line = Math.max(0.6, 1.1 / k);
+    g.scale(k, k); g.lineCap = 'round'; g.lineJoin = 'round';
+    if (E.z) { g.translate(50, 50); g.scale(E.z, E.z); g.translate(-50, -50); }
+    const lay = (d, o, style) => {
+      g.fillStyle = g.strokeStyle = style;
+      if (o.t) { g.font = `700 ${o.s}px ${NUMERAL}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText(o.t, 50, o.y + o.s * 0.33); return; }
+      const p = once('path|' + d, () => new Path2D(d));
+      for (let i = 0; i <= (o.m ? 1 : 0); i++) {
+        g.save(); if (i) { g.translate(100, 0); g.scale(-1, 1); }
+        if (o.w) { g.lineWidth = Math.max(o.w, line * 1.1); g.stroke(p); } else g.fill(p);
+        g.restore();
+      }
+    };
+    for (const [role, d, o = {}] of E.layers) {
+      if (mono) { g.globalCompositeOperation = role === 'c' ? 'destination-out' : 'source-over'; lay(d, o, role === 'b' ? 'rgba(255,255,255,.75)' : '#ffffff'); continue; }
+      if (role !== 'c' && !o.w) {          // each piece is let into the ground: dark on the near edge, a glint on the far one
+        const e = Math.min(1.1, line);
+        g.save(); g.translate(-e * 0.6, -e * 0.8); lay(d, o, 'rgba(0,0,0,.42)'); g.restore();
+        g.save(); g.translate(e * 0.5, e * 0.7); lay(d, o, 'rgba(255,255,255,.3)'); g.restore();
+      }
+      lay(d, o, E[role]);
+    }
+    if (!mono) {
+      g.globalCompositeOperation = 'source-atop';
+      const gr = g.createLinearGradient(18, 12, 82, 90);
+      gr.addColorStop(0, 'rgba(255,250,235,.26)'); gr.addColorStop(0.45, 'rgba(255,250,235,0)'); gr.addColorStop(1, 'rgba(30,8,0,.26)');
+      g.fillStyle = gr; g.fillRect(-10, -10, 120, 120);
+    }
+    return c;
+  }
+  function tint(c, colour) { const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = css(colour); g.fillRect(0, 0, c.width, c.height); return c; }
+  // The turned disc under an emblem, without its ground colour: opaque where there is metal or bone, elsewhere only light and
+  // shade, so one disc per size and tier serves every colour. Rims differ in shape as well as metal: plain has a bone line,
+  // bronze is smooth, silver is reeded, gold wears laurel.
+  function blank(N, dpr, tier) {
+    const R = N / 2, metal = TIERS[tier], lut = metal && ramp(even(...metal)), bone = rgb('#f0dfb8'), edge = metal && blend(metal[0], '#000000', 0.55), one = [0, 0, 0, 0], two = [0, 0, 0, 0];
+    const enamel = { gloss: 0.7, sheen: 0.22 }, turned = { gloss: 0.8, sheen: 0.2, metal: 0.8, warm: tier === 'silver' ? 0.01 : 0.6 };
+    const ringW = Math.max(0.014, (0.55 * dpr) / R), edgeW = Math.max(0.03, dpr / R), inner = 0.8, bump = (r, c, w, k) => { const q = (r - c) / w; return k * q * Math.exp(-q * q); };
+    const c = render(N, N, (d, k, px, py, ss) => {
+      const x = (px - R) / R, y = (py - R) / R, r = Math.sqrt(x * x + y * y) + 1e-6, a = clamp((1 - r) * R * ss + 0.5);
+      if (a <= 0) return;
+      const over = Math.max(0, (r - 0.93) / 0.07), wall = (r - inner + 0.012) / 0.028, e = smooth(1 - edgeW, 1 - edgeW * 0.3, r) * 0.8, solid = metal ? smooth(inner - 0.6 / R, inner + 0.6 / R, r) : 1 - smooth(ringW, ringW + 0.8 / R, Math.abs(r - 0.885));
+      let s = (-1.4 * over) / Math.sqrt(1.03 - over * over) + 1.1 * Math.exp(-wall * wall) + (r < inner ? r * 0.12 : 0), tone = 1;
+      if (metal && tier !== 'silver') { s += bump(r, tier === 'gold' ? 0.83 : 0.9, 0.012, 0.5); if (tier === 'gold' && r > 0.83 && r < 0.965) tone = 0.62; }
+      if (tier === 'silver' && r > 0.88) tone = 0.8 + 0.34 * Math.cos(Math.atan2(y, x) * 40);
+      const sx = (x * s) / r, sy = (y * s) / r;
+      C[0] = C[1] = C[2] = 0; light(one, 0, enamel, x, y, sx, sy, 1, 0);
+      C[0] = C[1] = C[2] = 100; light(two, 0, enamel, x, y, sx, sy, 1, 0);
+      const spec = one[1], shade = Math.max(0, 1 - ((two[1] - spec) / 100) * (metal ? 1 : 1 - e));    // light added and light lost
+      let alpha = shade * (1 - solid) + solid;
+      if (solid > 0) {
+        const j = metal ? ((0.35 + 0.3 * PATTERN.stone(x * 0.7, y * 0.7)) * 1023 | 0) * 3 : 0;
+        for (let i = 0; i < 3; i++) C[i] = metal ? mix(lut[j + i] * tone, edge[i], e) : bone[i];
+        light(two, 0, metal ? turned : enamel, x, y, sx, sy, 1, (x * 0.604 + y * 0.797) / r);
+      }
+      alpha = Math.max(alpha, 0.004);
+      for (let i = 0; i < 3; i++) d[k + i] = (Math.min(spec, shade * 255) * (1 - solid) + (solid > 0 ? two[i] * solid : 0)) / alpha;
+      d[k + 3] = alpha * a * 255;
+    });
+    if (tier === 'gold') {                 // two laurel branches rising from a knot at the foot
+      const g = c.getContext('2d'), leaf = once('leaf', () => new Path2D('M-0.085 0Q-0.02 -0.05 0.085 0Q-0.02 0.05 -0.085 0Z'));
+      g.setTransform(R, 0, 0, R, R, R);
+      for (const m of [1, -1]) for (let i = 0; i < 11; i++) for (const q of [-1, 1]) {
+        g.save(); g.rotate(Math.PI / 2 - m * (0.17 + i * 0.262)); g.translate(0.898 + q * 0.026, 0); g.rotate(-m * (Math.PI / 2 - q * 0.42));
+        g.save(); g.translate(0.008, 0.012); g.fillStyle = 'rgba(70,36,0,.55)'; g.fill(leaf); g.restore();
+        g.fillStyle = q < 0 ? '#f0c45a' : '#ffe9ad'; g.fill(leaf); g.restore();
+      }
+      g.beginPath(); g.arc(0, 0.898, 0.042, 0, TAU); g.fillStyle = '#fff0c0'; g.fill(); g.strokeStyle = 'rgba(80,42,0,.7)'; g.lineWidth = 0.012; g.stroke();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    return c;
+  }
+  function medal(kind, size, { dpr = 2, tier = 'plain', dim = false } = {}) {
+    const N = Math.max(12, Math.round(size * dpr)), E = EMBLEMS[kind] || EMBLEMS.star;
+    return sprite(`m|${kind}|${N}|${dpr}|${dim ? 'dim' : tier}`, () => {
+      const c = make(N, N), g = c.getContext('2d'), n = Math.round(N * 0.85), o = (N - n) / 2;
+      const R = N / 2, w = Math.max(dpr * 0.8, N * 0.016), disc = (r, style) => { g.beginPath(); g.arc(R, R, r, 0, TAU); g.fillStyle = style; g.fill(); };
+      if (!dim) {
+        if (tier === 'plain') disc(R - 0.5, css(blend(E.g, '#000000', 0.5)));
+        disc(R * 0.8, E.g);
+        g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.45; g.drawImage(clouds(), 30, 60, 90, 90, 0, 0, N, N);
+        g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+        g.drawImage(sprite(`b|${tier}|${N}|${dpr}`, () => blank(N, dpr, tier)), 0, 0); g.drawImage(emblem(E, n), o, o);
+        return c;
+      }
+      const hole = g.createRadialGradient(R * 1.12, R * 1.18, R * 0.55, R, R, R);
+      hole.addColorStop(0, 'rgba(0,0,0,.2)'); hole.addColorStop(0.8, 'rgba(0,0,0,.3)'); hole.addColorStop(1, 'rgba(0,0,0,.52)');
+      disc(R - w, hole);
+      const lip = g.createLinearGradient(R * 0.4, R * 0.3, R * 1.6, R * 1.7);
+      lip.addColorStop(0, 'rgba(0,0,0,.45)'); lip.addColorStop(0.5, 'rgba(128,128,128,.12)'); lip.addColorStop(1, 'rgba(255,255,255,.34)');
+      g.beginPath(); g.arc(R, R, R - w / 2, 0, TAU); g.strokeStyle = lip; g.lineWidth = w; g.stroke();
+      g.globalAlpha = 0.2; g.drawImage(emblem(E, n, true), o, o);
+      return c;
+    });
+  }
+
   // ---------------------------------------------------------------- canvases the page asks for
   function fit(canvas, w, h, dpr, style) {
     canvas.width = Math.max(1, Math.round(w * dpr)); canvas.height = Math.max(1, Math.round(h * dpr));
@@ -746,8 +1053,9 @@
     const B = board(boardKey), U = B.ui, g = fit(canvas, w, h, dpr, false);
     g.fillStyle = U.table; g.fillRect(0, 0, w, h);
     if (B.flat) return canvas;
-    const [kind, depth] = { felt: ['baize', 0.3], velvet: ['baize', 0.2], linen: ['linen', 0.22], girih: ['baize', 0.18] }[B.cloth];
-    g.beginPath(); g.rect(0, 0, w, h); fill(g, material({ kind, colour: U.table, depth }), 0, 0, false);
+    if (B.cloth === 'malachite') { g.beginPath(); g.rect(0, 0, w, h); const k = Math.max(1.3, w / 1100); g.save(); g.scale(k, k); g.fillStyle = g.createPattern(once('malachite', malachite), 'repeat'); g.fill(); g.restore(); }
+    const [kind, depth] = { malachite: [], felt: ['baize', 0.3], velvet: ['baize', 0.2], linen: ['linen', 0.22], girih: ['baize', 0.18] }[B.cloth];
+    if (kind) { g.beginPath(); g.rect(0, 0, w, h); fill(g, material({ kind, colour: U.table, depth }), 0, 0, false); }
     if (B.cloth === 'girih') girih(g, w, h, U);
     g.globalAlpha = 0.4; g.drawImage(clouds(), 0, 0, w, h); g.globalAlpha = 1;
     const pool = (colour, r, alpha) => {    // a round wash of colour, eased so no edge shows
@@ -758,6 +1066,10 @@
     pool(rgb(U.table).map((v) => Math.min(255, v * 1.5 + 8)), 0.62, (t) => 0.42 * (1 - t));
     pool(U.table2, 0.92, (t) => 0.94 * t);
     return canvas;
+  }
+  function malachite() {                  // banded green stone, the bands closing around a few eyes
+    const n = 512, a = noise(n, n, 3, 3, 4, 371, 0.42), b = noise(n, n, 9, 9, 3, 372);
+    return paint(n, n, even('#063a2d', '#084837', '#0a5442', '#0d614c', '#12705a'), (x, y, i) => { const p = a[i] * 9 + b[i] * 0.35; return 0.5 + Math.sin(p * TAU) * 0.2 + Math.sin(p * TAU * 2.7 + 1) * 0.1 + b[i] * 0.05; });
   }
   function girih(g, w, h, U) {            // eight-point stars and the crosses between them, tone on tone
     const s = 84, r = s / 2, all = (fn) => { g.beginPath(); for (let y = 0; y < h + s; y += s) for (let x = 0; x < w + s; x += s) fn(x, y); };
@@ -782,7 +1094,39 @@
     return canvas;
   }
 
-  const api = { BOARDS: BOARDS.map(({ key, name, blurb, set, ui }) => ({ key, name, blurb, set, ui })), SETS, drawBoard, checker, checkerEdge, die, cube, table, thumb };
+  // The back of a trophy cabinet: cloth in the board's own colour behind `rows` evenly spaced shelves in the board's frame material.
+  function cabinet(canvas, boardKey, w, h, { rows = 3, dpr = 2 } = {}) {
+    const B = board(boardKey), U = B.ui, F = B.frame, g = fit(canvas, w, h, dpr, true), px = 1 / dpr, mat = material(F.mat), row = h / rows, lip = clamp(row * 0.1, 7, 14), side = clamp(w * 0.016, 5, 11);
+    const back = blend(U.panel, U.table, 0.35);
+    g.imageSmoothingQuality = 'low';
+    g.fillStyle = css(back); g.fillRect(0, 0, w, h);
+    if (!B.flat) { g.beginPath(); g.rect(0, 0, w, h); fill(g, material({ kind: 'baize', colour: `#${back.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`, depth: 0.2 }), 0, 0, false); }
+    const slab = (n) => (mat.wood ? [(n * 37) % 100, 10 + (n * 61) % 440] : [n * 83, n * 57]);
+    for (let i = 0; i < rows; i++) {
+      const y = i * row, s = y + row - lip;
+      if (!B.flat) {
+        const pool = g.createRadialGradient(w * 0.4, y + row * 0.3, 0, w * 0.4, y + row * 0.3, Math.max(w * 0.55, row));
+        pool.addColorStop(0, css(U.panel2, 0.55)); pool.addColorStop(1, css(U.panel2, 0)); g.fillStyle = pool; g.fillRect(0, y, w, row - lip);
+        fade(g, 0, y, 0, y + row * 0.34, '#000000', 0.55, [0, y, w, row * 0.34], 1.8);       // the shelf above keeps the light off
+        fade(g, 0, s, 0, s - row * 0.12, '#000000', 0.32, [0, s - row * 0.12, w, row * 0.12]);
+      }
+      g.beginPath(); g.rect(0, s, w, lip); fill(g, mat, 0, s, false, ...slab(i));
+      if (!B.flat) {
+        fade(g, 0, s, 0, s + lip * 0.6, F.hi, 0.45 * F.gloss, [0, s, w, lip * 0.6], 1.4); fade(g, 0, s + lip, 0, s + lip * 0.35, F.lo, 0.5, [0, s + lip * 0.35, w, lip * 0.65], 1.2);
+        line(g, 0, s + px / 2, w, s + px / 2, css(F.hi, 0.6), px);
+        if (F.inlay || F.khatam) { g.fillStyle = css(F.inlay || B.metal); g.fillRect(0, s + lip * 0.42, w, Math.max(1, lip * 0.1)); }
+      } else line(g, 0, s, w, s, css(U.line), 1.5);
+    }
+    for (const x of [0, w - side]) {      // the cabinet's sides
+      g.beginPath(); g.rect(x, 0, side, h); fill(g, mat, x, 0, true, ...slab(x ? 5 : 7));
+      if (B.flat) continue;
+      fade(g, x, 0, x + side, 0, F.hi, 0.3 * F.gloss, [x, 0, side, h]); fade(g, x + side, 0, x, 0, F.lo, 0.45, [x, 0, side, h]);
+      if (x) fade(g, x, 0, x - 6, 0, '#000000', 0.25, [x - 6, 0, 6, h]); else fade(g, side, 0, side + 14, 0, '#000000', 0.45, [side, 0, 14, h]);
+    }
+    return canvas;
+  }
+
+  const api = { BOARDS: BOARDS.map(({ key, name, blurb, set, ui, prize }) => ({ key, name, blurb, set, ui, ...(prize && { prize }) })), SETS, drawBoard, checker, checkerEdge, die, cube, table, thumb, medal, cabinet, PRIZES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else (root.BG = root.BG || {}).Art = api;
 })(typeof self !== 'undefined' ? self : globalThis);

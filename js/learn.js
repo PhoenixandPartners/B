@@ -89,7 +89,7 @@
           good: 'Two checkers met on point 5. They protect each other, and now dark cannot land there.',
         },
         {
-          pos: [{ 24: 1, 13: 3, 8: 4, 6: 4, 5: 3 }, { 7: 2, 6: 3, 5: 3, 4: 3, 3: 2, 2: 2 }], say: 'Dark holds six points in a row in front of your checker on 24. Which roll gets it out?',
+          pos: [{ 24: 1, 13: 3, 8: 4, 6: 4, 5: 3 }, { 7: 2, 6: 3, 5: 3, 4: 3, 3: 2, 2: 2 }], say: 'Dark has six points in a row, right in front of your checker on 24. Which roll gets it out?',
           ask: [{ t: '6 and 5', say: 'Both landing spots are held. A checker has to touch down after each die, and here it cannot.' }, { t: 'Double 6', say: 'Even the first 6 lands on a point dark holds, so it cannot start.' }, { t: 'No roll', ok: true }],
           good: 'A wall of six cannot be passed. Even four in a row is hard to escape, so try to build one in front of dark.',
         },
@@ -131,7 +131,7 @@
       steps: [
         {
           pos: [{ 6: 3, 5: 3, 4: 3, 3: 2, 2: 2, 1: 2 }, { 6: 4, 5: 3, 4: 3, 3: 2, 2: 2, 1: 1 }], dice: [5, 3], goal: '5/off 3/off', show: '5/off 3/off',
-          say: 'All fifteen are home, so now they can leave. A 5 takes one off point 5, a 3 takes one off point 3. Tap one, then the tray.',
+          say: 'All fifteen are home, so now they can leave. A 5 takes one off point 5, a 3 takes one off point 3. Tap one, then the tray at the side.',
           nudge: () => 'That is legal, but it only moves a checker inside your home. Tap Undo and take one off with each die.',
           good: 'Two off, thirteen to go. The first side to take off all fifteen wins.',
         },
@@ -148,8 +148,8 @@
         },
         {
           pos: [{ 6: 2, 5: 1, 3: 2, 2: 2, 1: 1, off: 7 }, { 6: 1, 5: 2, 3: 2, 2: 2, off: 8 }], dice: [4], say: 'This time point 4 is empty, but you have checkers higher up. What does a 4 do?',
-          ask: [{ t: 'Takes one off point 3', say: 'Not yet. While anything stands above 4, the 4 has to be played as a normal move.' }, { t: 'Moves one down from 5 or 6', ok: true }],
-          good: 'Right. A number takes from a lower point only when nothing is left above it.',
+          ask: [{ t: 'Takes one off 3', say: 'Not yet. While anything stands above 4, the 4 has to be played as a normal move.' }, { t: 'Moves one down', ok: true }],
+          good: 'Right, one from 5 or 6. A number takes from a lower point only when nothing is left above it.',
         },
       ],
       end: 'First bring everyone home. Then take one off with each die whenever you can.',
@@ -184,9 +184,9 @@
       key: 'cube', title: 'The doubling cube', blurb: 'When to raise the stakes, and when to say no',
       steps: [
         {
-          pos: [HOME, FAR], cube: { value: 1, owner: -1 }, centre: true, offer: 2, win: 0.85, say: 'The cube doubles what a game is worth. You win about 85 games in 100 from here, so offer it before you roll. Tap Double.',
-          ask: [{ t: 'Roll', say: 'You could just roll, but then dark plays on for no extra cost. You are far ahead, so tap Double.' }, { t: 'Double', ok: true }],
-          good: 'Dark would lose more by playing on, so it gives up. You win the game right there.',
+          pos: [HOME, FAR], cube: { value: 1, owner: -1 }, centre: true, offer: 2, win: 0.85, say: 'The cube doubles what a game is worth. It rests on 64, which stands for 1. You win about 85 games in 100 from here, so offer it. Tap Double.',
+          ask: [{ t: 'Roll', say: 'You could, but then dark plays on for no extra cost. You are far ahead, so tap Double.' }, { t: 'Double', ok: true }],
+          good: 'Dark would lose more by playing on, so it gives up, and you win right there. You can only double before you roll.',
         },
         {
           pos: [{ 8: 3, 6: 5, 5: 3, 4: 3, 3: 1 }, HOME], cube: { value: 2, owner: -1, offer: true }, after: { value: 2, owner: 0 }, centre: true, win: 0.29, say: 'Now dark doubles. Take, and you play for 2 points. Drop, and you lose 1 now. You win about 3 games in 10 from here.',
@@ -287,9 +287,15 @@
 
   // ---- on screen
   const { Match, pack, Store, Sound } = root.BG, { $, esc, wait } = root.BG.util, S = Store.settings, KEY = 'backgammon.v2.lessons';
+  const TEXT = 172;                                                 // height of the card on an upright screen
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } };
   const passed = read();
-  const pass = (k) => { passed[k] = 1; try { localStorage.setItem(KEY, JSON.stringify(passed)); } catch (_) { /* remembered until the page closes */ } };
+  let fresh = false;                                                // passed just now, trophy not looked at yet
+  const pass = (k) => { fresh = fresh || !passed[k]; passed[k] = 1; try { localStorage.setItem(KEY, JSON.stringify(passed)); } catch (_) { /* remembered until the page closes */ } };
+  const award = () => { // once the last card (or the list) is up, so a trophy has the stage to itself
+    if (fresh && root.BG.App && root.BG.App.earn) root.BG.App.earn('lessons', LESSONS.filter((l) => passed[l.key]).length);
+    fresh = false;
+  };
   const upNext = () => LESSONS.find((l) => !passed[l.key]);
 
   const CSS = `
@@ -299,6 +305,7 @@
 .lessons .ok i { background: var(--accent); color: var(--accentInk); box-shadow: none; }
 .lessons svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .lessons small { display: block; font-weight: 500; font-size: 13.5px; color: var(--dim); }
+.tall.lesson #card { height: var(--text); }
 .lhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; line-height: 1.2; }
 .wide .lhead b { display: none; }
 .lhead span { display: flex; gap: 5px; }
@@ -306,6 +313,7 @@
 .lhead i.f { background: var(--accent); box-shadow: none; }
 .lask { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .lask .btn { flex: 1 1 auto; min-height: 44px; padding: 6px 12px; font-size: 15px; line-height: 1.2; }
+.lhead ~ p { text-wrap: pretty; }
 #card .btn[disabled] { text-decoration: line-through; }
 .lzone { position: absolute; border-radius: 6px; background: color-mix(in srgb, var(--glow) 17%, transparent); box-shadow: inset 0 0 0 3px var(--glow), inset 0 0 26px var(--glow); animation: pop .25s ease-out; }`;
 
@@ -345,14 +353,15 @@
       const menu = $('tools').querySelector('[data-go=menu]');
       if (menu) menu.lastChild.textContent = 'Lessons';
       const o = { signal: a.listen.signal };
+      $('app').classList.add('lesson'); $('card').classList.remove('over');
+      a.sizer = new ResizeObserver(() => this.fit()); a.sizer.observe($('app')); // runs after the app's own
       $('card').addEventListener('click', (e) => { const b = e.target.closest('[data-l]'); if (b) this.press(b.dataset.l); }, o);
       document.addEventListener('keydown', (e) => this.key(e), o);
       this.step(0);
-      this.tidy();
     },
     leave() {
       const a = this.active, k = a.kept, app = this.app, play = app.play, v = this.view;
-      a.run++; a.listen.abort();
+      a.run++; a.listen.abort(); a.sizer.disconnect();
       this.active = null;
       v.on = k.on; v.repaint = k.repaint; v.viewer = k.viewer;
       $('c-main').onclick = k.main; $('c-undo').onclick = k.undo; $('c-alt').onclick = k.alt;
@@ -364,7 +373,26 @@
       for (const id of ['plate0', 'plate1']) $(id).dataset.h = '';
       $('card').innerHTML = ''; $('match').innerHTML = ''; $('tools').innerHTML = '';
       app.tools();
-      this.tidy();
+      $('app').classList.remove('lesson');
+      app.fit();
+    },
+    // Lessons need more room for words than a game does. Give the card a fixed
+    // share, so the board stays put while the text changes.
+    fit() {
+      if (!this.active) return;
+      const el = $('app'), v = this.view, cs = getComputedStyle($('play')), sum = (x, y) => parseFloat(cs[x]) + parseFloat(cs[y]);
+      const pw = innerWidth - sum('paddingLeft', 'paddingRight'), ph = innerHeight - sum('paddingTop', 'paddingBottom');
+      if (el.classList.contains('wide')) {
+        const at = (k) => parseFloat(el.style.getPropertyValue(k)), l = at('--lw'), r = at('--rw'), want = Math.min(240, Math.max(150, innerWidth * 0.2));
+        if (!(r < want)) return;
+        const lw = Math.max(104, Math.min(l, l + r - want)), w = Math.min(v.w, pw - 20 - lw - want);
+        el.style.setProperty('--lw', lw + 'px'); el.style.setProperty('--rw', want + 'px');
+        v.resize(Math.floor(w), Math.floor(Math.min(v.h, w / 1.27)));
+      } else {
+        const room = ph - $('plate1').offsetHeight - $('plate0').offsetHeight - 30, h = Math.floor(Math.min(v.h, Math.max(room - TEXT, pw * 0.94)));
+        el.style.setProperty('--text', Math.min(TEXT, room - h) + 'px');
+        v.resize(Math.floor(Math.min(v.w, h / 1.04)), h);
+      }
     },
     dress(sides, numbers) { // repainting is slow, so only when something differs
       const v = this.view;
@@ -376,9 +404,8 @@
       this.leave();
       this.app.home();
       this.list(this.app);
+      award();
     },
-    // A checker still in the air when the board changes hands would land out of place.
-    tidy() { for (const ms of [500, 1100, 1800]) setTimeout(() => { if (!this.active || !this.active.busy) this.view.place(); }, ms); },
 
     // ---- one step
     get s() { return this.active.L.steps[this.active.i]; },
@@ -387,7 +414,7 @@
       Object.assign(a, { i, phase: 'read', busy: false, m: null, sel: null, queued: null, hint: false, bad: false, tried: new Set(), text: s.say });
       if (s.pos) a.start = board(s.pos); else if (i) a.start = a.end;
       a.end = a.start;
-      v.speed = this.app.play.speed;
+      v.speed = this.app.play.speed; v.sound = this.app.play.noise; // the demo behind the menu may have changed both
       if (!s.sums) v.setCube({ show: !!s.cube, value: 1, owner: -1, offer: false, ...s.cube });
       v.clearDice(); v.clearArrows(); v.clearMarks();
       v.show(a.start, { glide: true });
@@ -431,7 +458,7 @@
       const a = this.active, v = this.view, s = this.s;
       if (a.m) a.end = a.m.board;
       if (s.after) v.setCube({ offer: false, ...s.after });
-      if (a.m) v.dimDice(0);
+      if (v.g.tall) v.clearDice(0); else if (a.m) v.dimDice(0);     // upright, the button would sit on them
       a.phase = 'good'; a.text = s.good; a.sel = null; a.hint = false;
       if (a.i === a.L.steps.length - 1) pass(a.L.key);
       this.draw();
@@ -443,6 +470,7 @@
       a.run++; a.phase = 'end'; a.text = a.L.end;
       this.view.clearDice(); this.view.setCube({ show: false, offer: false });
       this.draw();
+      award();
     },
     after() { return LESSONS[LESSONS.indexOf(this.active.L) + 1]; },
 
@@ -529,7 +557,7 @@
       if (!o.ok) { Sound.play('tick'); a.tried.add(i); a.text = o.say; return this.draw(); }
       if (s.centre) Sound.play('cube');
       if (s.offer) { // you double, the other side thinks for a moment
-        a.busy = true; this.draw();
+        a.busy = true; a.text = `You offer to play for ${s.offer}. Dark thinks it over.`; this.draw();
         this.view.setCube({ value: s.offer, owner: -1, offer: true });
         await wait(1200); if (run !== a.run) return;
         this.view.setCube({ value: 1, owner: -1, offer: false });

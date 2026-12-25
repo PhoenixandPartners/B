@@ -33,6 +33,12 @@ test('medals: a game is bronze, a match to 3 silver with a prize, a match to 7 g
   assert.deepEqual(T.finish(T.blank(), game({ matchOver: true, length: 7 }), bot).medal, { bot: 'rosa', tier: 'gold', prize: true });
 });
 
+test('with hints a match still counts as a win, but not for silver, gold, rating or fine play', () => {
+  const b = T.blank(), r = T.finish(b, game({ matchOver: true, length: 7, helped: true }), bot);
+  assert.deepEqual([r.medal.tier, r.medal.prize, r.rating, b.rating, b.wins], ['bronze', false, null, 1500, 1]);
+  assert.deepEqual(T.reviewed(b, game({ helped: true, pr: 1, n: 40 })), []);
+});
+
 test('each achievement is announced once per tier', () => {
   const b = T.blank(), seen = {};
   for (let i = 0; i < 120; i++) for (const a of T.finish(b, game({ kind: 2, barHits: 1 }), bot).fresh) { const k = a.key + a.tier; assert.ok(!seen[k], k); seen[k] = 1; }

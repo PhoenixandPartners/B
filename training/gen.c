@@ -69,10 +69,21 @@ static void *worker(void *arg) {
   }
   return NULL;
 }
+// SIB=positions.dat: instead, random legal plays from those positions with the net's own opinion of them,
+// which is what the small pruning net has to imitate.
+static void siblings(const char *fn) {
+  FILE *in = fopen(fn, "rb"); Rng r; rng_seed(&r, SEED); MoveList *ml = malloc(sizeof *ml); Rec x;
+  while (DONE < WANT && fread(&x, sizeof x, 1, in) == 1) {
+    if (is_race(&x.b)) continue;
+    Board t = x.b; Frame f; board_flip(&t); frame_set(&B, &t, &f); gen_moves(ml, &x.b, rng_die(&r), rng_die(&r));
+    for (int k = 0; k < 3; k++) { Rec y; y.b = ml->b[(int)(rng_unit(&r) * ml->n)]; board_flip(&y.b); if (is_race(&y.b) || lost_points(&y.b)) continue; evaluate_from(&B, &f, &y.b, y.v); memcpy(y.g, y.v, sizeof y.g); fwrite(&y, sizeof y, 1, F); DONE++; }
+  }
+}
 int main(int argc, char **argv) {
   if (!brain_load(argv[1], &B)) return 1;
   bear_init(); RACE = getenv("RACE") != NULL;
   F = fopen(argv[2], "wb"); WANT = atol(argv[3]); int nt = atoi(argv[4]); SEED = atoi(argv[5]); if (argc > 6) LAMBDA = atof(argv[6]); pthread_t t[64];
+  if (getenv("SIB")) { siblings(getenv("SIB")); fclose(F); printf("%ld positions\n", DONE); return 0; }
   for (long i = 0; i < nt; i++) pthread_create(&t[i], NULL, worker, (void *)i);
   for (int i = 0; i < nt; i++) pthread_join(t[i], NULL);
   fclose(F); printf("%ld positions\n", DONE);

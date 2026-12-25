@@ -1,5 +1,8 @@
 // What is remembered between visits: choices, the match in progress, results.
 // Storage can be missing or refuse (private windows); the game works without it.
+// Published as a Claude artifact, the same things are also kept in the player's
+// own private corner of the page's database, so they outlive a cleared browser
+// and follow the player from phone to computer.
 (function (root) {
   const KEY = 'backgammon.v2.';
   const DEFAULTS = {
@@ -10,6 +13,9 @@
   const get = (k) => { try { return JSON.parse(localStorage.getItem(KEY + k)); } catch (_) { return null; } };
   const put = (k, v) => { try { if (v === null) localStorage.removeItem(KEY + k); else localStorage.setItem(KEY + k, JSON.stringify(v)); return true; } catch (_) { return false; } };
 
+  const stamps = { progress: 0, match: 0, ...get('stamps') };
+  const touch = (doc) => { stamps[doc] = Date.now(); put('stamps', stamps); push(doc); };
+
   const saved = get('settings');
   const settings = { ...DEFAULTS, ...saved, last: { ...DEFAULTS.last, ...(saved && saved.last) } };
   if (!saved) { try { const old = localStorage.getItem('backgammon.boardStyle'); if (old) settings.board = old; } catch (_) { /* first version's choice */ } }
@@ -17,10 +23,14 @@
   const blank = () => ({ games: [], dice: { you: [0, 0, 0, 0, 0, 0], them: [0, 0, 0, 0, 0, 0], youRolls: 0, themRolls: 0, youDoubles: 0, themDoubles: 0 } });
   const stats = { ...blank(), ...get('stats') };
 
+  const T = root.BG.Trophies, book = { ...T.blank(), ...get('trophies') };
+
   const Store = {
-    settings, stats,
-    set(k, v) { settings[k] = v; put('settings', settings); },
-    saveMatch(s) { put('match', s); },
+    settings, stats, book,
+    saveBook() { put('trophies', book); touch('progress'); },
+    onSync: null, // called when something newer arrived from another device
+    set(k, v) { settings[k] = v; put('settings', settings); touch('progress'); },
+    saveMatch(s) { put('match', s); match = s; touch('match'); },
     loadMatch() { const s = get('match'); return s && s.v === 1 && s.phase ? s : null; },
     // One finished game against the computer. `perf` arrives later, when the review is done.
     addGame(g, rolls, you) {
@@ -32,8 +42,56 @@
       }
       put('stats', stats);
     },
-    saveStats() { put('stats', stats); },
-    clearStats() { Object.assign(stats, blank()); put('stats', stats); },
+    saveStats() { put('stats', stats); touch('progress'); },
+    clearStats() { Object.assign(stats, blank()); put('stats', stats); stats.cleared = Date.now(); touch('progress'); },
   };
+
+  // ---- the private copy (artifact only)
+  let refs = null, match = get('match');
+  const busy = {}, again = {}, timer = {};
+  const content = { progress: () => ({ settings, stats, book, lessons: get('lessons') }), match: () => match };
+  function push(doc) {
+    if (!refs) return;
+    clearTimeout(timer[doc]);
+    timer[doc] = setTimeout(async () => {
+      if (busy[doc]) { again[doc] = true; return; }
+      busy[doc] = true;
+      try { await refs[doc].set({ at: stamps[doc], json: JSON.stringify(content[doc]()) }); } catch (_) { /* offline or refused: this browser still has it */ }
+      busy[doc] = false;
+      if (again[doc]) { again[doc] = false; push(doc); }
+    }, doc === 'match' ? 2500 : 900);
+  }
+  // Never lose anything: trophies are united, longer histories win, and the
+  // newer of two saved matches is the one to continue.
+  const most = (a = {}, b = {}) => { const o = { ...a }; for (const k of Object.keys(b)) o[k] = Math.max(o[k] || 0, b[k] || 0); return o; };
+  function merge(theirs, at) {
+    const b = { ...T.blank(), ...theirs.book }, newer = b.games > book.games || (b.games === book.games && at > stamps.progress);
+    const united = { got: most(book.got, b.got), best: most(book.best, b.best), bots: most(book.bots, b.bots), lessons: Math.max(book.lessons, b.lessons), checked: Math.max(book.checked, b.checked), wins: Math.max(book.wins, b.wins), gammons: Math.max(book.gammons, b.gammons), barHits: Math.max(book.barHits, b.barHits), cashes: Math.max(book.cashes, b.cashes) };
+    Object.assign(book, newer ? b : {}, united);
+    if (theirs.stats && (theirs.stats.games.length > stats.games.length || (theirs.stats.cleared || 0) > (stats.cleared || 0))) Object.assign(stats, blank(), theirs.stats);
+    if (theirs.settings && (!saved || at > stamps.progress)) Object.assign(settings, theirs.settings, { last: { ...settings.last, ...theirs.settings.last } });
+    if (theirs.lessons) put('lessons', most(get('lessons') || {}, theirs.lessons));
+    put('trophies', book); put('stats', stats); put('settings', settings);
+  }
+  async function connect() {
+    const c = root.claude;
+    if (!c || !c.use) return;
+    try {
+      const [db, user] = await Promise.all([c.use('db'), c.use('user')]), id = db && user && await user.id();
+      if (!id) return;
+      const at = { progress: db.doc(`data/users/${id}/progress`), match: db.doc(`data/users/${id}/match`) }, found = {};
+      for (const k of ['progress', 'match']) {
+        const snap = await at[k].get();
+        if (snap.metadata && snap.metadata.fromCache) return; // not a real answer: do not risk writing over newer data
+        if (snap.exists) { const d = snap.data(); found[k] = { at: d.at || 0, value: JSON.parse(d.json) }; }
+      }
+      refs = at;
+      if (found.progress) merge(found.progress.value, found.progress.at);
+      if (found.match && found.match.at > stamps.match) { match = found.match.value; put('match', match); stamps.match = found.match.at; put('stamps', stamps); } else if (match || found.match) push('match');
+      push('progress');
+      if (Store.onSync) Store.onSync();
+    } catch (_) { refs = null; /* keep to this browser */ }
+  }
+  connect();
   (root.BG = root.BG || {}).Store = Store;
 })(self);

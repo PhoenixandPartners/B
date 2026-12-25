@@ -17,7 +17,7 @@
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     if (ac.state === 'suspended') ac.resume().catch(() => {});
-    out.gain.value = S.volume;
+    out.gain.value = S.volume * 2.6;
     return true;
   }
   function burst(t, dur, freq, q, gain) {
@@ -46,7 +46,7 @@
       for (const [d, g] of [[0.36, 0.55], [0.43, 0.5], [0.53, 0.36], [0.59, 0.3], [0.69, 0.18]]) { burst(t + d, 0.03, 1900 + Math.random() * 700, 1.4, g * v); ring(t + d, 640 + Math.random() * 160, 0.04, 0.09 * v); }
     },
     cube: (t, v) => { knock(t, v, 0.62); knock(t + 0.12, 0.5 * v, 0.7); },
-    tick: (t, v) => burst(t, 0.012, 2600, 1.2, 0.16 * v),
+    tick: (t, v) => burst(t, 0.014, 2600, 1.2, 0.4 * v),
     win: (t, v) => [523.3, 659.3, 784, 1046.5].forEach((f, i) => { ring(t + i * 0.1, f, 0.7, 0.12 * v, 'triangle'); ring(t + i * 0.1, f * 2, 0.4, 0.03 * v); }),
     lose: (t, v) => [392, 349.2, 293.7].forEach((f, i) => ring(t + i * 0.16, f, 0.6, 0.1 * v, 'triangle')),
   };

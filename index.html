@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Backgammon</title>
-<meta name="claude:search" content="A complete backgammon game. Play a neural-network opponent at six strengths or a friend on the same device, in single games or matches with the doubling cube. Includes hints, a coach, move-by-move review, lessons, statistics, dice that can be checked for fairness, and a choice of boards and checkers. Also known as tavla, tavli or shesh besh.">
+<link rel="artifact-thumbnail" href="icons/cover.jpg">
+<meta name="claude:search" content="A complete backgammon game. Play nine computer opponents with different styles, or a friend on the same device, in single games or matches with the doubling cube. Includes hints, a coach, game review, lessons, trophies, a rating, dice that can be checked for fairness, and a choice of boards and checkers. Also known as tavla, tavli or shesh besh.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Backgammon with honest dice, a strong computer opponent, hints, review and beautiful boards.">
 <meta name="theme-color" content="#1d2b26">
@@ -11,7 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="fonts/rozha-one.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
 </head>
@@ -22,6 +24,7 @@
     <h1 id="title">Backgammon</h1>
     <div id="menu"></div>
   </section>
+  <claude-share id="share"></claude-share>
 
   <section id="play" aria-label="Game">
     <div id="left">
@@ -44,6 +47,7 @@
   </section>
 </main>
 <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+<div id="toast" role="status" hidden></div>
 <div id="live" class="sr" aria-live="polite"></div>
 <noscript>Backgammon needs JavaScript to run.</noscript>
 
@@ -55,6 +59,7 @@
 <script src="js/engine.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/board.js"></script>
+<script src="js/trophies.js"></script>
 <script src="js/store.js"></script>
 <script src="js/play.js"></script>
 <script src="js/learn.js"></script>
