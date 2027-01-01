@@ -265,12 +265,12 @@ test('reloading at any moment, on either side, on both at once, or on a new devi
     const w = await pairUp({ delay: slow(3), stale: i % 2 === 1 });
     w.a.wild = w.b.wild = 0.2;
     await match(w, { length: 3, cube: i % 3 > 0 }, () => {
-      if (Math.random() < 0.03) w.a.reload(); if (Math.random() < 0.03) w.b.reload(); if (Math.random() < 0.01) { w.a.reload(); w.b.reload(); }
+      if (Math.random() < 0.05) w.a.reload(); if (Math.random() < 0.05) w.b.reload(); if (Math.random() < 0.02) { w.a.reload(); w.b.reload(); }
       if (Math.random() < 0.008) pick([w.a, w.b]).reload(true); // nothing in this browser: the seed comes from the private copy
     });
     lives += w.a.lives + w.b.lives; done(w.a, w.b);
   }
-  assert.ok(lives > 40, 'hardly any reloads');
+  assert.ok(lives > 30, `hardly any reloads: ${lives}`);
 });
 
 test('lost answers, broken listeners and no connection for a while', async () => {

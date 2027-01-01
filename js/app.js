@@ -2,7 +2,7 @@
 // dice record, rules, results. Also sizes the board to the window.
 (function (root) {
   const { Rules: R, Match, Store, Sound, Play, Dice, Art, Painter, Engine, Trophies: T, Review, Odds, Picker, Luck } = root.BG;
-  const { $, esc, plural, pct, wait, KIND } = root.BG.util, Cups = root.BG.CupUI;
+  const { $, esc, plural, pct, wait, KIND } = root.BG.util, Cups = root.BG.CupUI, Friend = root.BG.Friend;
   const S = Store.settings, app = $('app'), sheet = $('sheet');
 
   const PATHS = {
@@ -30,7 +30,7 @@
     screen: 'home', el: app, icon, medal, paintMedals,
     levels: () => known,
     sheetIs: (id) => sheet.open && !!sheet.querySelector('#' + id),
-    level(k) { return levels().find((l) => l.key === k) || { name: 'Computer', key: k }; },
+    level(k) { if (k === 'friend') return { name: Friend.name, key: k }; return levels().find((l) => l.key === k) || { name: 'Computer', key: k }; },
 
     // ---- size and look
     fit() {
@@ -106,8 +106,9 @@
       }
       const cup = Cups.homeButton(); // a tournament in progress is offered beside the friendly match, never instead of it
       if (first && cup.first) first = `<div class="duo">${first}${cup.first}</div>`; else first += cup.first;
-      $('menu').innerHTML = `${first}<button class="go ${first ? '' : 'first'}" data-go="bot">Play the computer<small>From newcomer to master</small></button><div class="duo"><button class="go" data-go="cup-list">Tournaments<small>${cup.small}</small></button><button class="go" data-go="two">Two players<small>Share this screen</small></button></div>
+      $('menu').innerHTML = `${first}<button class="go ${first ? '' : 'first'}" data-go="bot">Play the computer<small>From newcomer to master</small></button><div class="duo"><button class="go" data-go="cup-list">Tournaments<small>${cup.small}</small></button><button class="go" data-go="friend" id="fr-go"></button></div>
         <div class="quad five">${[['learn', 'learn', 'Learn'], ['trophies', 'cup', 'Trophies'], ['boards', 'boards', 'Boards'], ['stats', 'stats', 'Stats'], ['settings', 'gear', 'Settings']].map(([a, i, t]) => `<button data-go="${a}">${icon(i)}${t}</button>`).join('')}</div>`;
+      Friend.tile();
       this.avatar(s || { mode: 'bot', level: S.last.level }); // ready before the game is
       this.lift();
       if (s) { v.clearDice(); v.show(root.BG.unpack(s.board), { glide: true }); if (s.dice) { v.setDice(s.turn, R.diceList(...s.dice)); v.useDice(s.turn, s.left); } v.setCube({ show: s.cubeOn && s.length !== 1, value: s.cube, owner: s.owner, offer: false }); } else this.demo();
@@ -163,7 +164,7 @@
       const m = new Match({ mode: l.mode, level: l.mode === 'bot' ? l.level : null, length: +l.length, cubeOn: l.cube });
       m.s.side = side; this.enter(m);
     },
-    nextGame() { const m = this.play.m; this.close(); if (m.s.result.matchOver) return m.s.cup ? Cups.board() : this.begin({}); m.newGame(); this.play.start(m); },
+    nextGame() { const m = this.play.m; this.close(); if (m.s.mode === 'friend') return Friend.next(); if (m.s.result.matchOver) return m.s.cup ? Cups.board() : this.begin({}); m.newGame(); this.play.start(m); },
 
     tools() {
       const p = this.play, s = p.m && p.s, t = $('tools');
@@ -265,6 +266,7 @@
     },
 
     menu() {
+      if (this.play.far) return Friend.menu();
       const p = this.play, s = p.s, live = s.phase !== 'over' && s.phase !== 'opening' && !p.rev;
       const canQuit = live;
       this.open('Menu', `<div class="opts">
@@ -411,6 +413,7 @@
       return `<div><span class="lab">Dice so far</span>${this.faces(d, a, b, row('Doubles', (w) => (n(w) ? `${d[w + 'Doubles']} of ${n(w)}` : '–')) + row('Average die', (w) => (n(w) ? (sum(d[w]) / (2 * n(w))).toFixed(2) : '–')) + row('Rolls', n))}</div>`;
     },
     dice() {
+      if (this.play.far) return Friend.dice();
       const p = this.play, s = p.s, done = s.phase === 'over', d = { you: [0, 0, 0, 0, 0, 0], them: [0, 0, 0, 0, 0, 0], youRolls: 0, themRolls: 0, youDoubles: 0, themDoubles: 0 };
       for (const [q, a, b] of s.rolls) { const w = q === p.view.viewer ? 'you' : 'them'; d[w][a - 1]++; d[w][b - 1]++; d[w + 'Rolls']++; if (a === b) d[w + 'Doubles']++; }
       this.open('Dice record', `<p>All the rolls of this game were fixed before the first one was thrown. This fingerprint seals them:</p><p class="code">${s.print}</p>
@@ -450,13 +453,13 @@
         rev: () => p.rev && p.rev.action(b.dataset.a),
         'clear-stats': () => { if (b.dataset.sure) { Store.clearStats(); this.stats(); } else { b.dataset.sure = 1; b.textContent = 'Really clear?'; } },
       }[a];
-      if (f) f(); else Cups.go(a, b);
+      if (f) f(); else if (a.startsWith('friend')) Friend.go(a, b); else Cups.go(a, b);
     },
 
     init() {
       Sound.on = S.sound;
       this.play = new Play(this);
-      Cups.init();
+      Cups.init(); Friend.init();
       const mode = () => { const wide = innerWidth > innerHeight * 1.08; app.classList.toggle('wide', wide); app.classList.toggle('tall', !wide); };
       mode();
       this.tools();
@@ -466,7 +469,7 @@
       this.fit();
       let back = ''; // a refresh in the middle of a game goes straight back to it
       try { back = sessionStorage.getItem('backgammon.playing') || ''; } catch (_) { /* start at home */ }
-      if (back === '1' && Store.loadMatch()) this.resume(); else if (!(back === 'cup' || back === 'table') || !Cups.resume(back)) this.home();
+      if (back === '1' && Store.loadMatch()) this.resume(); else if (back === 'friend' && Friend.resume()) { /* back at the online match */ } else if (!(back === 'cup' || back === 'table') || !Cups.resume(back)) this.home();
       Store.onSync = () => { if (this.screen === 'home' && !sheet.open && !(root.BG.Learn && root.BG.Learn.active)) { this.look(); this.home(); } };
       const sized = new ResizeObserver(() => this.fit()); sized.observe(app); sized.observe($('probe'));
       document.fonts && document.fonts.ready.then(() => this.fit());

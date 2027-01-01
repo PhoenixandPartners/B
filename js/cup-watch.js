@@ -22,6 +22,7 @@
     }
     get names() { return C.seats(this.mt).map((i) => this.ui.name(i)); }
     get live() { return this.k === this.mt.games.length && this.mt.won === null; }
+    get label() { return `Game ${this.k + 1}`; }
     get done() { return this.mt.games.length > this.k; } // this game has a result
 
     load(k) { // one game of the match, from its first roll
@@ -76,7 +77,7 @@
       const v = this.view, p = e.p, play = this.play, name = this.names[p], first = this.i === 1;
       this.wait(false); v.speed = this.pace;
       if (e.t === 'open') {
-        v.clearDice(); play.note(this.crawford ? 'Crawford game: no doubling' : `Game ${this.k + 1}`); await this.rest(900); if (!live()) return; play.note('');
+        v.clearDice(); play.note(this.crawford ? 'Crawford game: no doubling' : this.label); await this.rest(900); if (!live()) return; play.note('');
         for (const [a, b] of e.tries) { await Promise.all([v.setDice(0, [a], { roll: true }), v.setDice(1, [b], { roll: true })]); if (!live()) return; await this.rest(a === b ? 700 : 500); if (!live()) return; }
       } else if (e.t === 'move') {
         const dice = R.diceList(...e.d).sort((a, b) => b - a);
@@ -107,7 +108,7 @@
       const text = g ? `<p><b>${esc(this.ui.name(g.w))} ${g.w === 0 ? 'win' : 'wins'} ${last2 ? 'the match' : plural(g.pts, 'point')}</b><br><span class="dim">${esc(this.ui.how(g))}</span></p>`
         : last && last.t === 'move' ? `<p><span class="dim">${who(last.p)} rolled ${last.d.join('-')}</span><br><b>${esc(R.notation(last.steps))}</b></p>` : '<p class="dim">The dice decide who starts.</p>';
       const b = (a, i, label, off) => `<button class="btn slim" data-go="cup-w" data-a="${a}" aria-label="${label}" ${off ? 'disabled' : ''}>${icon(i)}</button>`;
-      this.play.card(`<div class="cw"><div class="cw-t"><b>Game ${this.k + 1}</b>${this.live ? '<span class="cu-on">Live</span>' : ''}<span class="dots" id="cw-dots" hidden><i></i><i></i><i></i></span></div><div class="cw-s" aria-live="off">${text}</div>
+      this.play.card(`<div class="cw"><div class="cw-t"><b>${this.label}</b>${this.live ? '<span class="cu-on">Live</span>' : ''}<span class="dots" id="cw-dots" hidden><i></i><i></i><i></i></span></div><div class="cw-s" aria-live="off">${text}</div>
         <div class="cw-b">${b('prev', 'prev', 'One turn back', this.i < 2 && !this.k)}<button class="btn slim pri" data-go="cup-w" data-a="${last2 ? 'again' : 'play'}" aria-label="${last2 ? 'Watch this game again' : this.on ? 'Pause' : 'Play'}">${last2 ? 'Again' : icon(this.on ? 'pause' : 'play')}</button>${b('next', 'next', 'One turn on', last2)}</div>
         <div class="cw-b two"><button class="btn slim" data-go="cup-w" data-a="speed" aria-label="Speed: ${SPEEDS[this.speed][0]}">${SPEEDS[this.speed][0]}</button><button class="btn slim" data-go="cup-w" data-a="skip" aria-label="Skip to the end of this game" ${last2 ? 'disabled' : ''}>Skip</button></div></div>`);
       $('match').innerHTML = `<button class="cu-tag" data-go="cup-unwatch"><b>${esc(this.ui.kind(this.mt))}</b>${this.ui.stake(this.mt)}</button>`;

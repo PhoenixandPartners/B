@@ -219,7 +219,7 @@
       const m = new Match({ mode: 'bots', length: d.length, cubeOn: d.cube === true, jacoby: d.jacoby === true, you: d.you, secret: '' }), s = m.s;
       let dice = [];
       m.nextRoll = () => { if (!dice.length) throw new Error('No dice left.'); return dice.shift(); };
-      s.score = d.score.slice(); s.print = ''; s.gameNo = d.no; s.level = d.level; s.side = d.dark === true ? 'dark' : 'light';
+      s.score = d.score.slice(); s.was = d.score.slice(); s.print = ''; s.gameNo = d.no; s.level = d.level; s.side = d.dark === true ? 'dark' : 'light';
       s.crawford = d.crawford === true && s.length > 1 && s.score.includes(s.length - 1); s.crawfordDone = true;
       for (const a of d.acts) {
         const k = a[0];
@@ -250,21 +250,23 @@
   }
   // The profile, as the Friend page shows it. `levels` and `trophies` are the keys this version knows.
   function profile(book, stats, nick, now, seen) {
-    const g = stats.games, rated = g.filter((x) => x.acc !== undefined).slice(-20), n = rated.reduce((t, x) => t + x.n, 0), by = {};
+    const g = stats.games, rated = g.filter((x) => x.acc !== undefined).slice(-20), n = rated.reduce((t, x) => t + x.n, 0), by = {}, cups = {};
+    for (const x of book.cups || []) { const c = cups[x.e] = cups[x.e] || [0, 0]; c[1]++; if (x.place === 1 && !x.helped) c[0]++; } // won, and played
     for (const x of g) { const b = by[x.lvl] = by[x.lvl] || [0, 0]; b[x.won ? 0 : 1]++; }
     return {
       v: 1, at: now, seen, nick: clean(nick), rating: Math.round(book.rating), rated: book.rated, curve: book.history.slice(-30).map(Math.round),
-      games: Math.max(g.length, book.games), wins: Math.max(g.filter((x) => x.won).length, book.wins), medals: { ...book.bots }, got: { ...book.got }, by,
+      games: Math.max(g.length, book.games), wins: Math.max(g.filter((x) => x.won).length, book.wins), medals: { ...book.bots }, got: { ...book.got }, by, cups,
       acc: n ? +(rated.reduce((t, x) => t + x.acc * x.n, 0) / n).toFixed(1) : null, accs: rated.map((x) => x.acc),
     };
   }
-  function readProfile(d, levels, trophies) {
+  function readProfile(d, levels, trophies, events = []) {
     if (!d || d.v !== 1) return null;
     const some = (o, keys, f) => { const out = {}; if (o && typeof o === 'object') for (const k of keys) if (Object.hasOwn(o, k)) out[k] = f(o[k]); return out; };
+    const two = (x) => (Array.isArray(x) ? [num(x[0], 0, 1e6), num(x[1], 0, 1e6)] : [0, 0]);
     const list = (a, n, lo, hi) => (Array.isArray(a) ? a.slice(-n).map((x) => num(x, lo, hi)) : []);
     return {
       at: time(d.at), seen: time(d.seen), nick: clean(d.nick), rating: num(d.rating, 0, 9999, 1500), rated: num(d.rated, 0, 1e6), curve: list(d.curve, 30, 0, 9999), games: num(d.games, 0, 1e6), wins: num(d.wins, 0, 1e6),
-      medals: some(d.medals, levels, (x) => num(Math.floor(num(x, 0, 3)), 0, 3)), got: some(d.got, trophies, (x) => num(x, 0, 3)), by: some(d.by, levels, (x) => (Array.isArray(x) ? [num(x[0], 0, 1e6), num(x[1], 0, 1e6)] : [0, 0])),
+      medals: some(d.medals, levels, (x) => num(Math.floor(num(x, 0, 3)), 0, 3)), got: some(d.got, trophies, (x) => num(x, 0, 3)), by: some(d.by, levels, two), cups: some(d.cups, events, two),
       acc: typeof d.acc === 'number' ? num(d.acc, 0, 100) : null, accs: list(d.accs, 20, 0, 100),
     };
   }
@@ -298,10 +300,11 @@
   class Private {
     // disk: {get() -> object or null, set(object)}
     constructor(db, me, disk) {
-      this.me = me; this.disk = disk; this.ref = db.doc(`data/users/${me}/online`);
+      this.me = me; this.disk = disk; if (db) this.attach(db);
       const d = disk.get(), mine = d && d.me === me ? d : {}; // somebody else may have used this browser
       this.d = { stamp: 0, on: false, friend: null, nick: '', cur: null, past: [], results: [], ...mine, me };
     }
+    attach(db) { this.ref = db.doc(`data/users/${this.me}/online`); }
     async load() {
       let snap;
       try { snap = await inTime(this.ref.get(), 20000); } catch (_) { return false; }
@@ -356,7 +359,7 @@
 
     async start() {
       this.on = true;
-      if (this.cur) this.build();
+      if (this.cur && !(this.core && this.made === this.cur)) this.build(); // it may be on the screen already
       await this.sync();
     }
     stop() { this.on = false; for (const k of Object.keys(this.offs)) this.drop(k); clearTimeout(this.timer); }
@@ -377,7 +380,7 @@
     }
     // Everything in memory from what is kept: the chain from the seed, the friend's links from their last one.
     build() {
-      const c = this.cur, me = c.role, foe = 1 - me;
+      const c = this.made = this.cur, me = c.role, foe = 1 - me;
       if (!this.own || this.own[this.own.length - 1] !== c.seed) this.own = chain(c.seed, this.chain);
       c.mine = c.mine || []; c.theirs = c.theirs || [];
       this.acts = [null, null]; this.links = [null, null];
@@ -596,7 +599,7 @@
       }, (e) => {
         this.writing = null;
         if (!this.on) return;
-        if (refusal(e)) this.refused = true; else { this.trouble = true; this.timer = setTimeout(() => this.flush(), Math.min(20000, this.retry * 2 ** Math.min(4, this.tries = (this.tries || 0) + 1))); }
+        if (refusal(e)) this.refused = true; else { this.trouble = true; this.timer = setTimeout(() => this.flush(), Math.min(12000, this.retry * 2 ** Math.min(3, this.tries = (this.tries || 0) + 1))); }
         this.changed();
       });
       return this.writing;
@@ -604,6 +607,7 @@
     // Back from sleep or from no connection: do not wait for the next try.
     nudge() {
       if (!this.on) return;
+      this.tries = 0;
       if (!this.synced) { clearTimeout(this.timer); this.sync(); return; }
       this.flush();
       const c = this.cur;
