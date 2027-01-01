@@ -2,8 +2,8 @@
 // Shared by the artwork (which paints it) and the board view (which plays on it).
 // Points are numbered from the viewer's side: index 0..23 = points 1..24.
 (function (root) {
-  function layout(w, h, { homeRight = true, tall = h > w } = {}) {
-    const fy = Math.round(Math.min(26, Math.max(15, Math.min(w, h) * 0.042)));   // top/bottom rail, holds the point numbers
+  function layout(w, h, { homeRight = true, tall = h > w, rail = 1 } = {}) {
+    const fy = Math.round(rail * Math.min(26, Math.max(15, Math.min(w, h) * 0.042)));   // top/bottom rail, holds the point numbers
     const fx = tall ? 8 : Math.round(fy * 0.8);
     const barU = tall ? 0.9 : 1.15, trayU = tall ? 1.05 : 1.3, gutU = tall ? 0.12 : 0.22; // in column widths; gut = wood between field and tray
     const sides = tall ? 1 : 2;

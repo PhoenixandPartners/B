@@ -45,6 +45,8 @@
       for (let i = 0; i < 6; i++) burst(t + i * 0.045 + Math.random() * 0.015, 0.022, 2300 + Math.random() * 1500, 2.2, 0.2 * v);
       for (const [d, g] of [[0.36, 0.55], [0.43, 0.5], [0.53, 0.36], [0.59, 0.3], [0.69, 0.18]]) { burst(t + d, 0.03, 1900 + Math.random() * 700, 1.4, g * v); ring(t + d, 640 + Math.random() * 160, 0.04, 0.09 * v); }
     },
+    rattle: (t, v) => { for (let i = 0; i < 4; i++) burst(t + i * 0.04 + Math.random() * 0.015, 0.02, 2300 + Math.random() * 1500, 2.2, 0.16 * v); }, // leaving the cup; the 3D board then plays one `die` for each real knock
+    die: (t, v) => { burst(t, 0.03, 1900 + Math.random() * 900, 1.4, 0.55 * v); ring(t, 620 + Math.random() * 220, 0.04, 0.1 * v); },
     cube: (t, v) => { knock(t, v, 0.62); knock(t + 0.12, 0.5 * v, 0.7); },
     tick: (t, v) => burst(t, 0.014, 2600, 1.2, 0.4 * v),
     win: (t, v) => [523.3, 659.3, 784, 1046.5].forEach((f, i) => { ring(t + i * 0.1, f, 0.7, 0.12 * v, 'triangle'); ring(t + i * 0.1, f * 2, 0.4, 0.03 * v); }),

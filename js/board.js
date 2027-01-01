@@ -1,6 +1,10 @@
 // The board on screen. Holds 30 persistent checkers, the dice and the cube,
 // animates them, and reports what the player touches. Knows nothing about turns
 // or legality; the game tells it what may be lifted and where it may go.
+//
+// This file draws it flat. js/board3d.js draws the same Board as a solid object:
+// it is fetched the first time 3D is asked for, and takes over the methods that
+// put things on screen. Everything the rest of the game calls stays the same.
 (function (root) {
   const { Rules: R, Geo } = root.BG;
   const SVG = 'http://www.w3.org/2000/svg';
@@ -8,6 +12,11 @@
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const FACE = { 1: [0, 0], 6: [0, 180], 3: [0, -90], 4: [0, 90], 2: [-90, 0], 5: [90, 0] }; // turn the cube so this face looks at us
   const PLACE = { 1: 'rotateY(0deg)', 6: 'rotateY(180deg)', 3: 'rotateY(90deg)', 4: 'rotateY(-90deg)', 2: 'rotateX(90deg)', 5: 'rotateX(-90deg)' };
+
+  const HERE = document.currentScript ? document.currentScript.src.replace(/[^/]*$/, '') : 'js/';
+  const fetchScript = (name) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = HERE + name; s.async = false; s.onload = ok; s.onerror = () => { s.remove(); no(new Error(name)); }; document.head.append(s); });
+  let solid = null; // the 3D parts, once fetched
+  const load3d = () => solid || (solid = ['vendor/three.min.js', 'solid.js', 'craft3d.js', 'board3d.js'].reduce((p, f) => p.then(() => fetchScript(f)), Promise.resolve()).catch((e) => { solid = null; throw e; }));
 
   class Board {
     // on: {lift(loc)->[{to,steps}], tap(loc), drop(from,to), dice()}
@@ -36,14 +45,55 @@
     }
 
     // ---- look and size
-    setLook(look) { Object.assign(this.look, look); this.paint(); }
+    setLook(look) { Object.assign(this.look, look); this.paint(); if (look.view) this.setView(look.view); }
+    get solid() { return false; } // true while the board is drawn in 3D
+    // Switch between flat and solid at any moment. Resolves with what is on screen now.
+    // If 3D cannot run here, the board stays flat and `onView(false, why)` is told.
+    async setView(view) {
+      const want = this.want = view === '3d';
+      if (want === this.solid) return this.solid;
+      let why = '';
+      if (want) {
+        try { await load3d(); } catch (_) { why = 'The 3D board could not be loaded'; }
+        if (this.want !== want || this.solid) return this.solid;
+        if (!why) { try { this.become(root.BG.Board3D); } catch (e) { why = '3D is not available in this browser'; if (this.solid) this.become(Board); } }
+      } else {
+        await this.flatReady(); // so that the flat board is there, whole, the moment the solid one goes
+        if (this.want !== want || !this.solid) return this.solid;
+        this.become(Board);
+      }
+      this.want = this.solid;
+      if (this.onView) this.onView(this.solid, why);
+      return this.solid;
+    }
+    flatReady() {
+      const dpr = Math.min(3, root.devicePixelRatio || 1);
+      return !this.w ? Promise.resolve() : new Promise((ok) => {
+        setTimeout(ok, 900); // never held up for long
+        root.BG.Painter.want('board', [Geo.layout(this.w, this.h, { homeRight: this.look.homeRight }), this.look.board, { dpr, numbers: this.look.numbers }], ok);
+      });
+    }
+    // The same object, drawn another way: position, dice, cube and everything the game holds on to stay put.
+    become(kind) {
+      const dice = [0, 1].map((p) => this.diceEls[p].map((w) => [w.v, this.spent(w)]));
+      this.clearDice(); this.clearMarks(); this.clearArrows();
+      this.leave();
+      Object.setPrototypeOf(this, kind.prototype);
+      this.g = null;
+      for (const e of this.all) e.busy = false; // one in the air lands at once
+      this.enter();
+      if (this.w) this.paint(false);
+      dice.forEach((d, p) => { if (!d.length) return; this.setDice(p, d.map((x) => x[0])); this.diceEls[p].forEach((w, i) => this.spend(w, d[i][1])); });
+      if (this.w && this.repaint) this.repaint();
+    }
+    enter() {} leave() {}
     setSides(sides) { this.sides = sides; this.paint(); }   // sides[p] = 0 light, 1 dark
     get set() { return this.look.set || root.BG.Art.BOARDS.find((b) => b.key === this.look.board).set; }
     resize(w, h) {
-      if (this.g && this.g.w === w && this.g.h === h) return;
+      if (this.g && this.w === w && this.h === h) return;
       this.w = w; this.h = h; this.paint();
     }
-    paint() {
+    paint(tell = true) {
       if (!this.w) return;
       const dpr = Math.min(3, root.devicePixelRatio || 1);
       const g = this.g = Geo.layout(this.w, this.h, { homeRight: this.look.homeRight });
@@ -59,7 +109,7 @@
       this.placeDice();
       this.placeCube();
       this.clearMarks(); this.clearArrows();
-      if (this.repaint) this.repaint();
+      if (tell && this.repaint) this.repaint();
     }
 
     // ---- where things sit. loc: 0..23 own points, 24 bar, -1 off
@@ -76,6 +126,7 @@
       const pt = g.points[mine ? loc : 23 - loc], step = n > 1 ? Math.min(g.d * 0.995, (g.ph - g.d) / (n - 1)) : 0, off = g.d / 2 + 1 + k * step;
       return { x: pt.x, y: pt.top ? pt.y + off : pt.y - off };
     }
+    rest(p, loc, k, n) { return this.slot(p, loc, k, n); } // where a checker comes to lie, in whatever terms fly() understands
     at(e, s) {
       e.classList.toggle('off', !!s.edge);
       e.x = s.x; e.y = s.y;
@@ -120,20 +171,20 @@
       const a = this.key(step.from), z = this.key(step.to), src = this.stacks[p][a], dst = this.stacks[p][z];
       const e = src.pop(), o = 1 - p, hitLoc = 23 - step.to;
       dst.push(e);
-      const n = dst.length, end = this.slot(p, z, n - 1, n);
+      const n = dst.length, end = this.rest(p, z, n - 1, n);
       const hit = step.hit ? this.stacks[o][hitLoc].pop() : null;
       if (hit) this.stacks[o][R.BAR].push(hit);
       R.applyTo(this.board, p, step.from, step.to);
       e.busy = true; if (hit) hit.busy = true;
       const gen = this.gen, ms = this.speed && !still() ? 1 : 0;
       this.place([[p, a], [p, z]], ms * 160 * this.speed);
-      await this.fly(e, end, from ? 0.45 : 1);
+      await this.fly(e, end, from ? 0.45 : 1, hit);
       if (gen !== this.gen) return;
       e.busy = false; e.style.zIndex = n;
       if (this.sound) this.sound(step.to === R.OFF ? 'off' : hit ? 'hit' : 'place');
       if (hit) {
         const bar = this.stacks[o][R.BAR];
-        await this.fly(hit, this.slot(o, R.BAR, bar.length - 1, bar.length), 0.9);
+        await this.fly(hit, this.rest(o, R.BAR, bar.length - 1, bar.length), 0.9);
         if (gen !== this.gen) return;
         hit.busy = false;
         this.place([[o, R.BAR]], ms * 120);
@@ -212,16 +263,19 @@
     useDice(p, left) {
       const els = this.diceEls[p], rest = left.slice();
       if (els.length === 2 && rest.length === 2 && els[0].v !== rest[0]) { // order swapped
-        els.reverse(); this.placeDice();
-        els.forEach((w) => w.animate([{ scale: 0.86 }, { scale: 1 }], { duration: 140 }));
+        this.swapDice(els);
       }
       for (let i = els.length - 1; i >= 0; i--) {
         const k = rest.lastIndexOf(els[i].v);
-        els[i].classList.toggle('used', k < 0);
+        this.spend(els[i], k < 0);
         if (k >= 0) rest.splice(k, 1);
       }
     }
-    dimDice(p, on = true) { this.diceEls[p].forEach((w) => w.classList.toggle('used', on)); }
+    dimDice(p, on = true) { this.diceEls[p].forEach((w) => this.spend(w, on)); }
+    spend(w, on) { w.classList.toggle('used', on); }
+    spent(w) { return w.classList.contains('used'); }
+    swapDice(els) { els.reverse(); this.placeDice(); els.forEach((w) => w.animate([{ scale: 0.86 }, { scale: 1 }], { duration: 140 })); }
+    diceAt(e) { return this.diceEls.some((a) => a.some((w) => { const r = w.getBoundingClientRect(); return Math.abs(e.clientX - r.left) < this.ds * 0.75 && Math.abs(e.clientY - r.top) < this.ds * 0.75; })); }
     clearDice(p) { for (const q of p === undefined ? [0, 1] : [p]) { this.diceEls[q].forEach((w) => w.remove()); this.diceEls[q] = []; } }
 
     // ---- cube
@@ -277,10 +331,10 @@
     }
 
     // ---- arrows for hints, lessons and review
-    clearArrows() { this.ink.textContent = ''; }
+    clearArrows() { this.ink.textContent = ''; if (this.air) this.air.textContent = ''; }
     arrows(p, board, steps, cls = 'best') {
-      const g = this.g, b = R.clone(board);
-      this.ink.setAttribute('viewBox', `0 0 ${g.w} ${g.h}`);
+      const g = this.g, b = R.clone(board), ink = this.air || this.ink; // the 3D board draws arrows in front of itself, not on its surface
+      ink.setAttribute('viewBox', `0 0 ${this.w} ${this.h}`);
       const legs = [];
       for (const s of steps) {
         const n = b[p * 25 + s.from], a = this.slot(p, s.from, n - 1, n);
@@ -300,7 +354,7 @@
         for (const c of ['halo', 'line']) for (const [path, kind] of [[dstr, 'shaft'], [head, 'head']]) {
           const q = document.createElementNS(SVG, 'path'); q.setAttribute('d', path); q.setAttribute('class', `${c} ${kind}`); q.style.setProperty('--sw', Math.max(3, g.d * 0.13) + 'px'); grp.append(q);
         }
-        this.ink.append(grp);
+        ink.append(grp);
       }
     }
 
@@ -347,9 +401,11 @@
       g.points.forEach((pt, i) => { if (pt.top === top && Math.abs(pt.x - x) < bd) { bd = Math.abs(pt.x - x); best = i; } });
       return best;
     }
+    spotOf(e) { const r = this.host.getBoundingClientRect(); return [(e.clientX - r.left) * (this.g.w / r.width), (e.clientY - r.top) * (this.g.h / r.height)]; }
+    hold(el, x, y) { el.style.transform = `translate(${x}px,${y}px) scale(1.16)`; }
     wire() {
       let d = null, lastTap = 0;
-      const pos = (e) => { const r = this.host.getBoundingClientRect(); return [(e.clientX - r.left) * (this.g.w / r.width), (e.clientY - r.top) * (this.g.h / r.height)]; };
+      const pos = (e) => this.spotOf(e);
       const drop = (cancel) => {
         const { el, from, dests, x, y, p, far, touch } = d, home = this.spot(p, from);
         el.classList.remove('held'); el.busy = false; this.dragging = false;
@@ -370,7 +426,7 @@
       this.host.addEventListener('pointerdown', (e) => {
         if (e.button || d || !this.g || e.target.closest('.center,.cube')) return;
         const [x, y] = pos(e);
-        if (this.diceEls.some((a) => a.some((w) => { const r = w.getBoundingClientRect(); return Math.abs(e.clientX - r.left) < this.ds * 0.75 && Math.abs(e.clientY - r.top) < this.ds * 0.75; }))) { d = { dice: true, x0: x, y0: y, id: e.pointerId }; return; }
+        if (this.diceAt(e)) { d = { dice: true, x0: x, y0: y, id: e.pointerId }; return; }
         const i = this.hitTest(x, y);
         d = { i, x0: x, y0: y, id: e.pointerId, touch: e.pointerType === 'touch' };
       });
@@ -389,7 +445,7 @@
         }
         d.far = Math.max(d.far, Math.hypot(x - d.x0, y - d.y0));
         d.x = x; d.y = y - (d.touch ? this.g.d * 0.9 : 0);
-        d.el.style.transform = `translate(${d.x}px,${d.y}px) scale(1.16)`;
+        this.hold(d.el, d.x, d.y);
       });
       const up = (cancel) => (e) => {
         if (!d || e.pointerId !== d.id) return;
