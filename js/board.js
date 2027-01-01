@@ -278,9 +278,9 @@
     }
 
     badge(p, loc, html) { // the verdict on a move, pinned to the checker that made it
-      const k = this.key(loc), n = this.stacks[p][k].length, q = this.slot(p, k, Math.max(0, n - 1), n), g = this.g, m = mk('span', 'badge', this.marks), r = g.d * 0.36;
+      const k = this.key(loc), n = this.stacks[p][k].length, q = this.slot(p, k, Math.max(0, n - 1), n), g = this.g, m = mk('span', 'badge', this.marks), r = Math.max(11, g.d * 0.42), room = Math.max(11, g.d * 0.31) + 3;
       m.innerHTML = html;
-      const x = Math.min(g.w - g.d * 0.3, q.x + r), y = Math.max(g.d * 0.3, q.y - r);
+      const x = Math.min(g.w - room, q.x + r), y = Math.max(room, Math.min(g.h - room, q.y + (q.y < g.cy ? r : -r))); // towards the middle, clear of its stack, and whole even at the very edge
       m.style.transform = `translate(${x}px,${y}px)`;
     }
 
