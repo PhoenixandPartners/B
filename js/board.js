@@ -45,22 +45,14 @@
     }
     paint() {
       if (!this.w) return;
-      const A = root.BG.Art, dpr = Math.min(3, root.devicePixelRatio || 1);
+      const dpr = Math.min(3, root.devicePixelRatio || 1);
       const g = this.g = Geo.layout(this.w, this.h, { homeRight: this.look.homeRight });
-      const st = this.host.style;
-      st.width = g.w + 'px'; st.height = g.h + 'px';
-      A.drawBoard(this.surface, g, this.look.board, { dpr, numbers: this.look.numbers });
-      this.surface.style.width = g.w + 'px'; this.surface.style.height = g.h + 'px';
-      const d = Math.round(g.d), ds = this.ds = Math.round(Math.max(28, Math.min(60, g.d * 0.98)));
+      const st = this.host.style, size = this.surface.style;
+      st.width = size.width = g.w + 'px'; st.height = size.height = g.h + 'px';
+      this.ds = Math.round(Math.max(28, Math.min(60, g.d * 0.98)));
       this.ew = Math.round(g.tray.w * 0.86); this.et = Math.max(4, Math.min(g.d * 0.34, (g.tray.h / 2 - g.d * 0.6) / 15));
-      const url = (c) => `url(${c.toDataURL()})`;
-      st.setProperty('--d', d + 'px'); st.setProperty('--ds', ds + 'px'); st.setProperty('--ew', this.ew + 'px'); st.setProperty('--et', this.et + 'px');
-      for (const p of [0, 1]) {
-        const s = this.sides[p];
-        document.documentElement.style.setProperty(`--face${p}`, url(A.checker(this.set, s, d, { dpr }))); // on the root: the name plates show it too
-        st.setProperty(`--edge${p}`, url(A.checkerEdge(this.set, s, this.ew, Math.ceil(this.et), { dpr })));
-        for (let v = 1; v <= 6; v++) st.setProperty(`--die${p}${v}`, url(A.die(this.set, s, v, ds, { dpr })));
-      }
+      st.setProperty('--d', Math.round(g.d) + 'px'); st.setProperty('--ds', this.ds + 'px'); st.setProperty('--ew', this.ew + 'px'); st.setProperty('--et', this.et + 'px');
+      root.BG.Painter.dress(this, g, dpr); // the pictures, when they are ready
       this.cubePx = Math.round(g.cubeTray ? g.cubeTray.w * 0.72 : g.bar.w * 0.86);
       this.placeHot();
       this.place();
@@ -245,7 +237,7 @@
       else if (c.owner < 0) { x = (g.homeRight ? g.left.x : g.right.x + g.right.w - 1.2 * g.cw) + 0.6 * g.cw; y = g.cy; }
       else { x = g.cx; y = mine ? g.fy + g.left.h - half : g.fy + half; }
       const v = c.value === 1 ? 64 : c.value;
-      if (e.v !== v || e.px !== px) { e.v = v; e.px = px; e.style.width = e.style.height = px + 'px'; e.style.backgroundImage = `url(${root.BG.Art.cube(v, px * 1.7, { dpr: Math.min(3, root.devicePixelRatio || 1) }).toDataURL()})`; }
+      if (e.v !== v || e.px !== px) { e.v = v; e.px = px; e.style.width = e.style.height = px + 'px'; root.BG.Painter.style(e, 'background-image', 'cube', [v, px * 1.7, { dpr: Math.min(3, root.devicePixelRatio || 1) }]); }
       e.classList.toggle('glide', !!anim && !!this.speed && !still());
       e.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) rotate(${c.owner < 0 && !big ? -90 : 0}deg) scale(${big ? 1.7 : 1})`;
       e.setAttribute('aria-label', c.value === 1 ? 'Doubling cube, in the middle' : `Doubling cube at ${c.value}, ${c.owner < 0 ? 'offered' : mine ? 'yours' : 'theirs'}`);

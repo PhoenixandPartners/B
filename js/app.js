@@ -1,7 +1,7 @@
 // The screens around the board: home, new match, boards, settings, statistics,
 // dice record, rules, results. Also sizes the board to the window.
 (function (root) {
-  const { Rules: R, Match, Store, Sound, Play, Dice, Art, Engine, Trophies: T, Review, Picker } = root.BG;
+  const { Rules: R, Match, Store, Sound, Play, Dice, Art, Painter, Engine, Trophies: T, Review, Odds, Picker, Luck } = root.BG;
   const { $, esc, plural, pct, wait, KIND } = root.BG.util;
   const S = Store.settings, app = $('app'), sheet = $('sheet');
 
@@ -18,8 +18,8 @@
   const medal = (kind, px, tier = 'plain', dim = false) => `<canvas data-medal="${kind}" data-tier="${tier}" data-px="${px}" ${dim ? 'data-dim="1"' : ''} style="width:${px}px;height:${px}px"></canvas>`;
   function paintMedals(box) {
     for (const c of box.querySelectorAll('canvas[data-medal]')) {
-      const { medal: k, tier, px, dim } = c.dataset, src = Art.medal(EMBLEM[k] || k, +px, { dpr: 2, tier, dim: !!dim });
-      c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0);
+      const { medal: k, tier, px, dim } = c.dataset;
+      Painter.canvas(c, 'medal', [EMBLEM[k] || k, +px, { dpr: 2, tier, dim: !!dim }]);
     }
   }
   const won = (bot) => Store.book.bots[bot] || 0;
@@ -56,9 +56,8 @@
       this.tt = setTimeout(() => this.paintTable(), this.painted ? 120 : 0);
     },
     paintTable() {
-      const c = $('table');
       this.painted = true;
-      Art.table(c, S.board, innerWidth, innerHeight);
+      Painter.canvas($('table'), 'table', [S.board, innerWidth, innerHeight]);
     },
     look(all = true) {
       const b = Art.BOARDS.find((x) => x.key === S.board) || Art.BOARDS[0];
@@ -121,7 +120,7 @@
         await wait(2500);
       }
     },
-    avatar(s) { if (s.mode === 'bot') document.documentElement.style.setProperty('--avatar', `url(${Art.medal(EMBLEM[s.level] || 'star', 44, { dpr: 3, tier: ['plain', ...T.TIERS][won(s.level)] }).toDataURL()})`); },
+    avatar(s) { if (s.mode === 'bot') Painter.style(document.documentElement, '--avatar', 'medal', [EMBLEM[s.level] || 'star', 44, { dpr: 3, tier: ['plain', ...T.TIERS][won(s.level)] }]); },
     enter(m) {
       this.avatar(m.s);
       this.screen = 'play'; app.dataset.screen = 'play';
@@ -195,8 +194,8 @@
         ${Art.PRIZES ? `<div><span class="lab">Prizes, won from opponents</span><div class="looks sets">${Art.PRIZES.map((x) => { const lock = won(x.from) < 2; return `<button data-set="${x.key}" aria-pressed="${x.key === S.set}" ${lock ? `class="lock" data-why="Win a match to 3 or longer against ${esc(this.level(x.from).name)}, without hints, and these are yours."` : ''}><canvas></canvas>${lock ? icon('lock') : ''}${esc(x.name)}</button>`; }).join('')}</div></div>` : ''}<p id="why" class="dim" role="status"></p>`, '<button class="btn pri fill" data-go="close">Done</button>', true);
       this.paintLooks();
     },
-    async paintLooks() {
-      for (const b of sheet.querySelectorAll('[data-board]')) { await wait(0); if (!b.isConnected) return; const k = b.dataset.board; Art.thumb(b.firstChild, k, S.set || Art.BOARDS.find((x) => x.key === k).set, 150, 108, { dpr: 2 }); b.firstChild.style.cssText = ''; }
+    paintLooks() {
+      for (const b of sheet.querySelectorAll('[data-board]')) { const k = b.dataset.board; Painter.canvas(b.firstChild, 'thumb', [k, S.set || Art.BOARDS.find((x) => x.key === k).set, 150, 108, { dpr: 2 }], { live: () => b.isConnected }); }
       this.paintSets();
     },
     paintSets() {
@@ -205,10 +204,15 @@
         this.pair(b.firstChild, b.dataset.set || def);
       }
     },
-    pair(c, k) {
-      const x = c.getContext('2d'); c.width = 168; c.height = 104;
-      x.shadowColor = '#000a'; x.shadowBlur = 8; x.shadowOffsetY = 4;
-      x.drawImage(Art.checker(k, 0, 44, { dpr: 2 }), 6, 4, 88, 88); x.drawImage(Art.checker(k, 1, 44, { dpr: 2 }), 72, 8, 88, 88);
+    pair(c, k) { // one light, one dark, the dark one in front
+      const both = [], job = (c.pair = {}), live = () => c.pair === job && c.isConnected;
+      for (const side of [0, 1]) Painter.want('checker', [k, side, 44, { dpr: 2 }], (p) => {
+        both[side] = p;
+        if (!both[0] || !both[1]) return;
+        const x = c.getContext('2d'); c.width = 168; c.height = 104;
+        x.shadowColor = '#000a'; x.shadowBlur = 8; x.shadowOffsetY = 4;
+        x.drawImage(both[0], 6, 4, 88, 88); x.drawImage(both[1], 72, 8, 88, 88);
+      }, { live });
     },
 
     settings() {
