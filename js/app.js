@@ -34,7 +34,7 @@
 
     // ---- size and look
     fit() {
-      const W = innerWidth, H = innerHeight, wide = W > H * 1.08;
+      const W = innerWidth, H = innerHeight, wide = W > H * 1.08, xl = this.textSize();
       app.classList.toggle('wide', wide); app.classList.toggle('tall', !wide);
       const cs = getComputedStyle($('play')), pw = W - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), ph = H - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
       const clamp = (a, x, b) => Math.max(a, Math.min(b, x));
@@ -47,13 +47,20 @@
         app.classList.toggle('roomy', lw >= 158);
       } else {
         app.classList.remove('roomy');
-        const free = ph - $('plate1').offsetHeight - $('plate0').offsetHeight - 30, room = free - (app.classList.contains('reviewing') ? clamp(200, free - pw * 1.06, 290) : 96); // the review needs more room for words
+        const free = ph - $('plate1').offsetHeight - $('plate0').offsetHeight - 30, room = free - (app.classList.contains('reviewing') ? clamp(200, free - pw * 1.06, 290) : xl ? Math.max(96, $('tools').offsetHeight) : 96); // the review needs more room for words
         w = pw; h = Math.min(room, w * 1.24);
         if (h < w * 1.04) h = Math.min(room, w * 0.84);
       }
       this.play.view.resize(Math.floor(w), Math.floor(Math.max(200, h)));
       clearTimeout(this.tt);
       this.tt = setTimeout(() => this.paintTable(), this.painted ? 120 : 0);
+    },
+    textSize() { // how far the browser enlarges text on its own; the layout makes room for it (.xl in sheets.css)
+      const el = $('probe'), root = document.documentElement, x = (this.ruler = this.ruler || document.createElement('canvas').getContext('2d'));
+      x.font = '50px sans-serif'; // a canvas knows nothing of text zoom, so the two widths differ by exactly that
+      const z = Math.max(1, Math.round((20 * el.offsetWidth) / x.measureText(el.textContent).width) / 20) || 1;
+      root.style.setProperty('--tz', z); root.classList.toggle('xl', z >= 1.15);
+      return z >= 1.15;
     },
     paintTable() {
       this.painted = true;
@@ -201,9 +208,7 @@
     },
     paintSets() {
       const def = Art.BOARDS.find((x) => x.key === S.board).set;
-      for (const b of sheet.querySelectorAll('[data-set]')) {
-        this.pair(b.firstChild, b.dataset.set || def);
-      }
+      for (const b of sheet.querySelectorAll('[data-set]')) this.pair(b.firstChild, b.dataset.set || def);
     },
     pair(c, k) { // one light, one dark, the dark one in front
       const both = [], job = (c.pair = {}), live = () => c.pair === job && c.isConnected;
@@ -363,7 +368,7 @@
         ${this.recent()}
         ${last.length > 2 ? `<div><span class="lab">Accuracy, game by game</span><div class="accs" role="img" aria-label="Accuracy in the last ${last.length} games, oldest first: ${last.map((x) => x.acc.toFixed(0)).join(', ')}">${last.map((x) => `<i title="${x.acc.toFixed(1)}" style="height:${Math.max(4, ((x.acc - low) / (100 - low)) * 100)}%"></i>`).join('')}</div><p class="dim" style="margin-top:6px">Oldest to newest, on a scale from ${low} to 100.</p></div>` : ''}
         <div><span class="lab">By opponent</span><table><tr><th>Opponent</th><th class="r">Games</th><th class="r">Won</th></tr>${rows}</table></div>
-        ${this.diceTable(d)}`, '<button class="btn" data-go="clear-stats">Clear</button><button class="btn pri fill" data-go="close">Done</button>');
+        <details><summary>How often each number came up</summary>${this.faces(d)}</details>`, '<button class="btn" data-go="clear-stats">Clear</button><button class="btn pri fill" data-go="close">Done</button>');
     },
     recent() { // the games still kept whole
       const all = Store.games().reverse();
@@ -438,7 +443,7 @@
       try { back = !!sessionStorage.getItem('backgammon.playing') && !!Store.loadMatch(); } catch (_) { /* start at home */ }
       if (back) this.resume(); else this.home();
       Store.onSync = () => { if (this.screen === 'home' && !sheet.open && !(root.BG.Learn && root.BG.Learn.active)) { this.look(); this.home(); } };
-      new ResizeObserver(() => this.fit()).observe(app);
+      const sized = new ResizeObserver(() => this.fit()); sized.observe(app); sized.observe($('probe'));
       document.fonts && document.fonts.ready.then(() => this.fit());
       document.addEventListener('click', (e) => {
         const b = e.target.closest('[data-go]'); if (b) return this.go(b.dataset.go, b);

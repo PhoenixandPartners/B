@@ -1,5 +1,7 @@
 /* Sheets with a layout of their own: choosing an opponent, the result of a game, luck. */
 
+#sheet { max-width: calc(100vw - 24px); } /* the browser's own limit counts in em, and would shrink the sheet as the text grows */
+
 /* More to see further down: the last lines fade out above the buttons. */
 #sheet footer { position: relative; }
 #sheet.more footer::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 30px; background: linear-gradient(transparent, var(--panel)); pointer-events: none; }
@@ -60,3 +62,47 @@ summary:focus-visible { outline: 3px solid var(--glow); outline-offset: 2px; bor
 #perf-note { margin-top: 8px; } #perf-note:empty { display: none; }
 .another { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 12px; border-radius: 14px; background: var(--panel2); line-height: 1.35; } .another canvas { flex: none; } .another p { flex: 1 1 9em; } .another .btn { background: var(--ink); color: var(--panel); }
 .btn.quiet { background: none; box-shadow: inset 0 0 0 1.5px var(--line); flex: 0 1 auto; } footer:has(.quiet) .pri { flex-grow: 1.4; }
+
+/* ---------- large text ---------- */
+/* A browser can enlarge the text alone. js/app.js measures by how much (--tz) and sets .xl from 115% up.
+   Words in sheets and cards then grow all the way. Names and numbers beside the board grow as far as there is
+   room: min(the usual size, the room / --tz). Type that is large to begin with stays as it is. */
+#probe { position: fixed; left: 0; top: 0; visibility: hidden; pointer-events: none; white-space: nowrap; font-family: sans-serif; font-weight: 400; font-size: 50px; line-height: 1; }
+.btn { min-width: min-content; line-height: 1.25; padding-block: 6px; }
+#note { white-space: normal; width: max-content; max-width: 94%; text-align: center; line-height: 1.25; border-radius: 26px; }
+.xl .plate .who { font-size: min(16px, calc(26px / var(--tz))); overflow: visible; }
+.xl .plate :is(.who small, .pip span, .score span) { font-size: min(13px, calc(20px / var(--tz))); }
+.xl .plate .score { font-size: min(15px, calc(22px / var(--tz))); }
+.xl .tall .plate { column-gap: 9px; padding-inline: 9px; } .xl .tall #plate0 .pip span { display: none; }
+.xl .tall .plate .pip b { font-size: min(32px, calc(34px / var(--tz))); min-width: 1.6em; }
+.xl .wide .plate .pip b { font-size: calc(min(8.8vh, calc(var(--lw, 110px) * .345), 66px) / var(--tz)); }
+.xl .wide .plate .who { font-size: min(16px, calc(clamp(16px, min(5.8vh, 19vw), 30px) / var(--tz))); }
+.xl .wide .plate :is(.who small, .pip span, .score span) { font-size: min(13px, calc(clamp(13px, 4.5vh, 24px) / var(--tz))); }
+.xl .wide .plate .score { font-size: min(15px, calc(clamp(15px, 5vh, 26px) / var(--tz))); }
+.xl #match, .xl #match b { font-size: min(14px, calc(clamp(14px, 4.5vh, 24px) / var(--tz))); }
+.xl #tools button { font-size: min(13px, calc(19px / var(--tz))); } .xl .wide #tools button { font-size: min(13px, calc(clamp(13px, calc(var(--rw) * .11), 22px) / var(--tz))); }
+.xl #card { font-size: min(15px, calc(24px / var(--tz))); } .xl .wide #card { font-size: min(15px, calc(clamp(15px, calc(var(--rw) * .13), 28px) / var(--tz))); min-height: 0; }
+.xl #card .btn { white-space: normal; font-size: min(15px, calc(22px / var(--tz))); } .xl .wide #card .btn { font-size: min(15px, calc(clamp(15px, calc(var(--rw) * .12), 22px) / var(--tz))); padding-inline: 10px; }
+.xl #card h3 { font-size: 1.12em; } .xl #card .row { position: sticky; bottom: -12px; margin-bottom: -12px; padding-block: 8px 12px; background: var(--panel); } /* the answers stay in sight while the question scrolls */
+/* upright: the tools move down beside the card, so each name has the whole width */
+.xl .tall #play { grid-template: "opp opp" auto "stage stage" auto "me me" auto "card tools" minmax(0, 1fr) / minmax(0, 1fr) auto; }
+.xl .tall #tools { flex-direction: column; align-self: start; } .xl .tall #card { max-height: 100%; }
+.xl .tall #card.over { right: 88px; } .xl .tall #card.over:not(:has(.moves, .btn)) { grid-area: card; position: static; max-height: 100%; box-shadow: 0 6px 18px #0004; }
+.xl .center .main { font-size: calc(clamp(25px, calc(var(--d) * .86), 46px) / var(--tz)); }
+.xl .center .small { font-size: min(15px, calc(clamp(16px, calc(var(--d) * .6), 22px) / var(--tz))); padding-inline: 10px; }
+.xl .ck .n { font-size: calc(var(--d) * .42 / var(--tz)); }
+.xl #note { font-size: min(16px, calc(26px / var(--tz))); }
+.xl .wide #title { font-size: calc(clamp(43px, 5.8vw, 66px) / var(--tz)); } .xl .tall #title { font-size: calc(min(46px, 13.5vw) / var(--tz)); }
+.xl #home { overflow-y: auto; margin-inline: -12px; padding-inline: 12px; } .xl .wide #home { width: calc(clamp(290px, 38vw, 430px) + 24px); justify-content: safe center; padding-block: 12px; } .xl .tall #home { max-height: calc(100% - 22px - var(--sab)); padding-block: 4px 8px; }
+.xl .go { font-size: min(18px, calc(30px / var(--tz))); } .xl .go small { font-size: min(14px, calc(24px / var(--tz))); }
+.xl #home > * { flex: none; } .xl .duo { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em), 1fr)); } .xl .quad { grid-template-columns: 1fr 1fr; }
+.xl #sheet header h2 { font-size: min(30px, calc(min(40px, 9.5vw) / var(--tz))); overflow-wrap: anywhere; }
+.xl #sheet footer .btn { font-size: min(16px, calc(min(24px, 6.2vw) / var(--tz))); padding-inline: 14px; } @media (min-width: 481px) { .xl #sheet footer .btn { white-space: nowrap; } }
+.xl .nums { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); } .xl .nums span { display: block; font-size: min(14px, calc(22px / var(--tz))); line-height: 1.2; margin-top: 4px; } .xl .nums b { font-size: min(38px, calc(48px / var(--tz))); }
+.xl .case, .xl .case.foe { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); } .xl .case b { font-size: min(15px, calc(26px / var(--tz))); } .xl .case small { font-size: min(13px, calc(22px / var(--tz))); } .xl .looks, .xl .looks.sets { grid-template-columns: repeat(auto-fill, minmax(min(100%, 5.6em), 1fr)); }
+.xl .foes { grid-template-columns: repeat(auto-fit, minmax(max(var(--col), 118px), 1fr)); } .xl .foes b { font-size: min(16px, calc(28px / var(--tz))); } .xl .foes em { font-size: min(11px, calc(14px / var(--tz))); }
+.xl .won li { flex-wrap: wrap; } .xl .won li > div { flex: 1 1 6em; }
+.xl table { font-size: min(15px, calc(clamp(15px, 5vw, 28px) / var(--tz))); }
+.xl .luck-h { font-size: min(24px, calc(36px / var(--tz))); } .xl .luck { margin-bottom: 52px; }
+.xl .tally b { font-size: min(28px, calc(38px / var(--tz))); } @media (max-width: 380px) { .xl .tally .pts { display: none; } .xl .tally .pts + b { margin-left: auto; } } /* the same score is written out beside the dots */
+.xl #toast { border-radius: 24px; width: max-content; max-width: calc(100vw - 24px); }
