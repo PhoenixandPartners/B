@@ -1,0 +1,38 @@
+/* The friend: their page, their button on the home screen, and the board during an online match. */
+
+/* ---------- the home screen ---------- */
+#fr-go span, #fr-go small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fr-go.call { box-shadow: 0 6px 18px #0005, inset 0 0 0 2px var(--accent); } #fr-go.call small { color: var(--accent); font-weight: 700; }
+
+/* ---------- pages ---------- */
+#fr { display: grid; gap: 18px; } #fr-foot { display: contents; } footer:has(> #fr-foot:empty) { display: none; } #fr-form, #fr-res { display: grid; gap: 16px; }
+#fr h3, #fr-set h3 { margin: 0 0 4px; font-size: 16px; line-height: 1.3; }
+.fr-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px 26px; }
+.fr-nick { display: grid; gap: 8px; font-weight: 700; } .fr-nick input { width: 100%; min-height: 48px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--panel2); font-weight: 500; box-shadow: inset 0 0 0 1.5px var(--line); } .fr-nick input::placeholder { color: var(--dim); opacity: 1; }
+.fr-no:empty { display: none; } .fr-no { padding: 10px 14px; border-radius: 12px; background: #0004; box-shadow: inset 3px 0 0 var(--accent); }
+.fr-link { justify-self: start; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--dim); text-underline-offset: 4px; }
+.fr-links { display: flex; flex-wrap: wrap; gap: 0 26px; }
+.fr-pick { display: grid; gap: 8px; } .fr-pick .btn { text-align: left; }
+#fr-set { display: grid; gap: 18px; } .fr-off { display: flex; align-items: center; gap: 14px; } .fr-off div { flex: 1; } .fr-off small { display: block; color: var(--dim); font-size: 14px; line-height: 1.35; }
+
+.fr-now { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; } .fr-now p { flex: 1 1 14em; } .fr-now div { display: flex; gap: 8px; } .fr-now div:empty { display: none; }
+.fr-now:has(.btn) { padding: 12px 14px; border-radius: 14px; background: var(--panel2); } .fr-now .btn:not(.pri) { background: #0004; }
+.fr-vs { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: 2px 16px; text-align: center; padding-bottom: 14px; }
+.fr-vs b { font-size: 18px; line-height: 1.2; overflow-wrap: anywhere; } .fr-vs b:first-child { text-align: right; } .fr-vs b:nth-child(3) { text-align: left; } .fr-vs strong { font: 400 46px/1 var(--show); font-variant-numeric: lining-nums; white-space: nowrap; } .fr-vs small { grid-column: 1 / -1; color: var(--dim); font-size: 14px; }
+.fr-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; gap: 10px; min-height: 42px; padding: 5px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; font-weight: 700; }
+.fr-row i { font-style: normal; font-weight: 500; font-size: 14px; line-height: 1.25; color: var(--dim); text-align: center; } .fr-row > span:first-child { text-align: right; }
+.fr-row.top { align-items: start; padding-block: 10px; } .fr-row.top b { display: block; font: 400 32px/1 var(--show); font-variant-numeric: lining-nums; } .fr-row.top i { padding-top: 9px; } .fr-row.top .spark { height: 20px; margin-top: 9px; }
+.fr-row.foe > span { display: flex; align-items: center; gap: 9px; } .fr-row.foe > span:first-child { justify-content: flex-end; } .fr-row.foe > span:first-child canvas { order: -1; margin-right: auto; } .fr-row.foe > span:last-child canvas { margin-left: auto; } .fr-row.foe i { color: var(--ink); font-size: 15px; font-weight: 600; }
+.fr-games { list-style: none; margin: 0; padding: 0; } .fr-games li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); } .fr-games li:first-child { border: 0; } .fr-games canvas { flex: none; }
+.fr-games span { flex: 1; line-height: 1.25; } .fr-games b { display: block; font-size: 15px; } .fr-games small { color: var(--dim); font-size: 13.5px; } .fr-games .btn { padding: 0 12px; font-size: 14px; }
+.fr-us { flex: none; width: 34px; height: 34px; background: var(--face0) 0 0 / 23px 23px no-repeat, var(--face1) 100% 100% / 23px 23px no-repeat; }
+.fr-cols { display: grid; gap: 22px; }
+@media (min-width: 740px) { .fr-cols { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 34px; align-items: start; } }
+@media (max-width: 480px) { .fr-games li { flex-wrap: wrap; } .fr-games span { flex: 1 1 60%; } .fr-games .btn { flex: 1 1 40%; } .fr-row { gap: 8px; } }
+
+/* ---------- a word from the other match ---------- */
+#fr-say { position: fixed; z-index: 95; left: 50%; top: calc(10px + var(--sat)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 20px); padding: 8px 6px 8px 18px; border-radius: 28px; background: var(--panel2); color: var(--ink); font-weight: 600; line-height: 1.3; box-shadow: 0 10px 40px #000a, inset 0 1px 0 #ffffff24; animation: rise .3s ease-out; }
+#fr-say > button:last-child { flex: none; width: 44px; height: 44px; border: 0; background: none; display: grid; place-items: center; border-radius: 50%; }
+
+/* ---------- the board ---------- */
+.far #t-hint { display: none; }
