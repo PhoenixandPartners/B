@@ -185,7 +185,7 @@
 .rv-big #rv-list .a { grid-column: 1; } .rv-big #rv-list .b { grid-column: 2; } .rv-big .ml { min-height: 36px; } .rv-big #rv-list .chip { display: none; }
 
 .wide:not(.rv-big) #rv-say, .tall:not(.rv-big) #rv-say { font-size: 15px; }
-.wide:not(.rv-big) .rv-try { padding: 0; } .wide:not(.rv-big) .rv-try span { display: none; }
+.wide:not(.rv-big) .rv-h { gap: 7px; } .wide:not(.rv-big) .rv-h h2 { font-size: clamp(19px, 2.6vw, 25px); min-width: 0; } .wide:not(.rv-big) .rv-try { padding: 0; } .wide:not(.rv-big) .rv-try span { display: none; }
 @media (max-height: 350px) { .wide .rv-top button { min-height: 40px; } .wide .rv-main { gap: 6px; } .wide #rv-panel { padding-bottom: 8px; padding-top: 0; } .wide .rv-nav .btn { min-height: 42px; } .wide .rv-h h2 { font-size: 22px; } .wide .rv-h .bdg.lg { --s: 27px; } }
 @media (max-width: 900px) { .wide .rv-nav [data-a=auto]:not(.on), .wide .rv-nav [data-a=auto].on + .key { display: none; } .wide .rv-nav .on { flex: 1; } .wide #rv-list h3 button { display: flex; } .wide .rv-nav.drill .btn { font-size: 14px; padding: 0 2px; } .wide .rv-nav .sq { width: 44px; } .wide .rv-nav .sq.pri { width: 56px; } }
 @media (max-height: 480px) { .wide .alt { min-height: 41px; } .wide .rv-cap { padding-bottom: 2px; } .wide .rv-h { min-height: 38px; } .wide .rv-main { gap: 7px; } }

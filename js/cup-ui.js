@@ -173,7 +173,7 @@
     // A match as a slip of two names. The person's own is marked.
     slip(m) {
       const c = this.c, t = this.hall.table(m.id), mine = C.has(m, 0), s = mine && this.match(), on = m.won === null && m.r === c.round;
-      const state = m.won !== null ? (m.ff ? 'Given up' : 'Result') : !on ? this.stake(m) : mine ? (s || m.games.length ? 'Your match, started' : 'Your match') : `<span class="cu-on">${m.games.length + 1 > 1 ? `Game ${m.games.length + 1}` : 'Live'}</span>${t && t.m.s.cube > 1 ? ` cube ${t.m.s.cube}` : ''}`;
+      const state = m.won !== null ? (m.ff ? 'Given up' : 'Result') : !on ? this.stake(m) : mine ? (s || m.games.length ? 'Your match, started' : 'Your match') : `<span class="cu-tv">${m.games.length + 1 > 1 ? `Game ${m.games.length + 1}` : 'Live'}</span>${t && t.m.s.cube > 1 ? ` cube ${t.m.s.cube}` : ''}`;
       const side = (q) => {
         const i = m.p[q];
         if (i === null) return `<span class="cu-p none"><i class="cu-q"></i><span>${esc(this.maybe(m, q))}</span></span>`;
