@@ -504,9 +504,9 @@
       const l = this.lastMove, mine = s.turn >= 0 && this.human(s.phase === 'double' ? 1 - s.turn : s.turn);
       if (s.phase === 'double' && mine) return this.card(`<h3>${esc(this.verb(s.turn, 'double', 'doubles'))} to ${s.cube * 2}</h3><p>Take, and the game is worth ${s.cube * 2}. Drop, and you lose ${plural(s.cube, 'point')} now.</p>`);
       const finish = s.phase !== 'over' && s.phase !== 'opening' && s.mode === 'bot' && R.isRace(this.m.board) && R.allHome(this.m.board, 0) && R.allHome(this.m.board, 1);
-      if (finish) return this.card(`<p>${this.auto ? 'Finishing the bear-off for you.' : 'No more contact.'}</p><div class="row"><button class="btn slim" data-do="auto">${this.auto ? 'Stop' : 'Finish for me'}</button></div>`);
+      if (finish) return this.card(`<p>${this.auto ? 'Finishing the bear-off for you.' : 'No one can be hit any more.'}</p><div class="row"><button class="btn slim" data-do="auto">${this.auto ? 'Stop' : 'Finish for me'}</button></div>`);
       if (l && s.log.includes(l) && s.phase !== 'over' && !this.human(l.p) && mine && !s.steps.length) return this.card(`<p><span class="dim">${esc(this.name(l.p))} rolled <span style="white-space:nowrap">${l.d.join('-')}</span></span><br><b>${esc(R.notation(l.steps))}</b></p>`);
-      if (s.phase === 'move' && mine && !s.steps.length && s.log.length < 2 && S.moves === 'choose') return this.card('<p class="dim">Tap a glowing checker, then where it goes. Or drag it. Tap the dice to swap their order.</p>');
+      if (s.phase === 'move' && mine && !s.steps.length && s.log.length < 2 && S.moves === 'choose' && this.m.legal().length) return this.card('<p class="dim">Tap a glowing checker, then where it goes. Or drag it. Tap the dice to swap their order.</p>');
       if (!c.querySelector('.keep')) this.card('');
     }
 

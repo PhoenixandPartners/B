@@ -92,8 +92,9 @@
         const who = s.mode === 'two' ? 'Two players' : this.level(s.level).name;
         first = `<button class="go first" data-go="resume">Continue<small>${esc(who)}, ${s.length ? `${s.score[s.you]}–${s.score[1 - s.you]} in a match to ${s.length}` : `game ${s.gameNo}`}</small></button>`;
       }
-      $('menu').innerHTML = `${first}<button class="go ${s ? '' : 'first'}" data-go="bot">Play the computer<small>Nine opponents, each with a style</small></button><div class="duo"><button class="go" data-go="two">Two players<small>Share this screen</small></button><button class="go" data-go="trophies">Trophies<small>${this.tally()}</small></button></div>
+      $('menu').innerHTML = `${first}<button class="go ${s ? '' : 'first'}" data-go="bot">Play the computer<small>Nine opponents, from newcomer to master</small></button><div class="duo"><button class="go" data-go="two">Two players<small>Share this screen</small></button><button class="go" data-go="trophies">Trophies<small>${this.tally()}</small></button></div>
         <div class="quad">${[['learn', 'learn', 'Learn'], ['boards', 'boards', 'Boards'], ['stats', 'stats', 'Stats'], ['settings', 'gear', 'Settings']].map(([a, i, t]) => `<button data-go="${a}">${icon(i)}${t}</button>`).join('')}</div>`;
+      this.avatar(s || { mode: 'bot', level: S.last.level }); // ready before the game is
       if (s) { v.clearDice(); v.show(root.BG.unpack(s.board), { glide: true }); if (s.dice) { v.setDice(s.turn, R.diceList(...s.dice)); v.useDice(s.turn, s.left); } v.setCube({ show: s.cubeOn && s.length !== 1, value: s.cube, owner: s.owner, offer: false }); } else this.demo();
     },
     // With nothing to resume, the board behind the menu plays itself, gently.
@@ -185,7 +186,7 @@
         <label class="sw"><div>Doubling cube<small>Raise the stakes mid-game. Leave it off while you are learning.</small></div><input type="checkbox" name="cube" id="n-cube" ${l.cube ? 'checked' : ''}></label>
         ${mode === 'bot' ? `<label class="sw"><div>Coach<small>Speaks up before you make a serious mistake.</small></div><input type="checkbox" id="n-coach" ${S.coach !== 'off' ? 'checked' : ''}></label>` : ''}</form>`,
       `${this.replaces()}<button class="btn pri fill" data-go="begin">Start</button>`, mode === 'bot');
-      if (foes) { Picker.fill($('new')); $('new').addEventListener('change', () => Picker.fill($('new'))); }
+      if (foes) { const f = $('new'), fill = () => { Picker.fill(f); this.avatar({ mode, level: new FormData(f).get('level') }); }; fill(); f.addEventListener('change', fill); }
     },
     replaces() { // starting over would end a match that is still going
       const s = Store.loadMatch();
@@ -230,7 +231,7 @@
       this.open('Settings', `${seg('moves', 'Moving a checker', [['choose', 'Tap, then choose'], ['onetap', 'One tap']])}
         ${seg('speed', 'Speed', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast'], ['instant', 'Instant']])}
         ${seg('coach', 'Coach', [['off', 'Off'], ['blunders', 'Big mistakes'], ['mistakes', 'All mistakes']])}
-        <div>${sw('confirm', 'Confirm each turn', 'Off: the turn ends as soon as the last die is used, with no undo after that.')}
+        <div class="sws">${sw('confirm', 'Confirm each turn', 'Off: the turn ends as soon as the last die is used, with no undo after that.')}
         ${sw('forced', 'Play forced moves for me')}${sw('autoRoll', 'Roll for me', 'Whenever doubling is not possible.')}
         ${sw('glow', 'Show which checkers can move')}${sw('numbers', 'Point numbers')}${sw('homeRight', 'Home board on the right')}
         ${sw('flip', 'Turn the board between players', 'For two players on one screen.')}
@@ -247,7 +248,7 @@
     menu() {
       const p = this.play, s = p.s, live = s.phase !== 'over' && s.phase !== 'opening' && !p.rev;
       const canQuit = live;
-      this.open('Menu', `<div style="display:grid;gap:8px">
+      this.open('Menu', `<div class="opts">
         <button class="btn" data-go="dice">Dice record</button><button class="btn" data-go="boards">Boards and checkers</button><button class="btn" data-go="settings">Settings</button><button class="btn" data-go="rules">Rules</button>
         ${document.fullscreenEnabled ? `<button class="btn" data-go="full">${document.fullscreenElement ? 'Leave full screen' : 'Full screen'}</button>` : ''}
         ${live ? `<button class="btn" data-go="resign" ${canQuit ? '' : 'disabled'}>Resign this game</button>` : ''}</div>`, '<button class="btn fill" data-go="home">Save and leave</button><button class="btn pri fill" data-go="close">Back to the game</button>');
@@ -314,7 +315,7 @@
       this.awardLate(g, { acc: y.acc, n: y.n, luck });
     },
     // ---- trophies
-    tally() { const b = Store.book, n = Object.keys(b.got).length + Object.keys(b.bots).length; return n ? `${n} of ${T.LIST.length + Object.keys(EMBLEM).length} won` : 'Medals and prizes'; },
+    tally() { const b = Store.book, n = Object.keys(b.got).length + Object.values(b.bots).reduce((t, x) => t + x, 0); return n ? `${n} of ${T.LIST.length + Object.keys(EMBLEM).length * 3} won` : 'Medals and prizes'; }, // counted as the Trophies sheet does, three medals an opponent
     award(s) { // called once, when a game against the computer ends
       s.result.award = T.finish(Store.book, T.factsOf(s, s.you, null), this.level(s.level));
       Store.saveBook();
@@ -357,7 +358,7 @@
       const next = ['Win a game', 'Win a match to 3 or longer', 'Win a match to 7 or longer', 'Beaten in full'];
       const h = b.history, lo = Math.min(...h, 1500), hi = Math.max(...h, 1500), pts = h.slice(-60).map((v, i, a) => `${(i / Math.max(1, a.length - 1)) * 100},${30 - ((v - lo) / Math.max(20, hi - lo)) * 28}`).join(' ');
       this.open('Trophies', `<div class="nums"><div><b>${Math.round(b.rating)}</b><span>rating${b.rated ? '' : ', everyone starts here'}</span></div><div><b>${Object.values(b.bots).reduce((t, x) => t + x, 0)}<small> / ${ls.length * 3 || 27}</small></b><span>opponent medals</span></div><div><b>${Object.keys(b.got).length}<small> / ${T.LIST.length}</small></b><span>achievements</span></div>${h.length > 2 ? `<div><svg class="spark" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label="Rating over time"><polyline points="${pts}"/></svg><span>rating so far</span></div>` : ''}</div>
-        <div><span class="lab">Opponents</span><div class="case foe">${ls.map((x) => `<div>${medal(x.key, 84, ['plain', ...T.TIERS][won(x.key)], !won(x.key))}<b>${esc(x.name)}</b><small>${next[won(x.key)]}</small></div>`).join('')}</div><p class="dim" style="margin-top:10px">Silver wins you their checkers. Silver, gold and your rating need a match played without hints.</p></div>
+        <div><span class="lab">Opponents</span><div class="case foe">${ls.map((x) => `<div>${medal(x.key, 84, ['plain', ...T.TIERS][won(x.key)], !won(x.key))}<b>${esc(x.name)}</b><small>${next[won(x.key)]}</small></div>`).join('')}</div><p class="dim" style="margin-top:10px">Win silver and their checkers are yours to play with. Silver, gold and your rating only count matches played without hints.</p></div>
         ${groups.map((g) => `<div><span class="lab">${esc(g)}</span><div class="case">${T.LIST.filter((a) => a.group === g).map((a) => { const q = T.progress(b, a); return `<div>${medal(a.key, 72, q.tier || 'plain', !q.tier)}<b>${esc(a.name)}</b><small>${esc(q.how)}</small>${q.text ? `<i class="bar" role="img" aria-label="${q.text}"><i style="width:${Math.round(q.frac * 100)}%"></i></i><small>${q.text}</small>` : ''}</div>`; }).join('')}</div></div>`).join('')}`, '<button class="btn pri fill" data-go="close">Done</button>', true);
     },
     stats() {
