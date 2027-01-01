@@ -1,7 +1,7 @@
 // The screens around the board: home, new match, boards, settings, statistics,
 // dice record, rules, results. Also sizes the board to the window.
 (function (root) {
-  const { Rules: R, Match, Store, Sound, Play, Dice, Art, Engine, Trophies: T, Review } = root.BG;
+  const { Rules: R, Match, Store, Sound, Play, Dice, Art, Engine, Trophies: T, Review, Picker } = root.BG;
   const { $, esc, plural, pct, wait, KIND } = root.BG.util;
   const S = Store.settings, app = $('app'), sheet = $('sheet');
 
@@ -153,7 +153,8 @@
       sheet.className = big ? 'big' : '';
       sheet.innerHTML = `<header><h2 id="sheet-title" tabindex="-1" autofocus>${esc(title)}</h2><button class="x" data-go="close" aria-label="Close">${icon('x')}</button></header><div class="body">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}`;
       if (!sheet.open) sheet.showModal();
-      sheet.querySelector('.body').scrollTop = 0;
+      const box = sheet.querySelector('.body'), more = () => sheet.classList.toggle('more', box.scrollHeight - box.scrollTop - box.clientHeight > 6);
+      box.scrollTop = 0; box.onscroll = more; more();
       paintMedals(sheet);
       $('sheet-title').focus({ preventScroll: true });
     },
@@ -165,15 +166,16 @@
         try { await Engine.ready; await wait(60); } catch (_) { return; }
         if (!sheet.open || !levels().length) return;
       }
-      const l = S.last, ls = levels(), lv = ls.some((x) => x.key === l.level) ? l.level : (ls[1] || ls[0] || {}).key;
+      const l = S.last, ls = levels();
       const pick = (name, opts, cur) => `<div class="pick" role="radiogroup">${opts.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}" ${String(v) === String(cur) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
-      const foes = mode === 'bot' ? `<fieldset><legend>Opponent</legend><div class="pick foes">${ls.map((x, i) => `<label><input type="radio" name="level" value="${x.key}" ${x.key === lv ? 'checked' : ''}><span>${medal(x.key, 48, ['plain', ...T.TIERS][won(x.key)])}<span class="tx"><b>${esc(x.name)} <em>${esc(x.title || '')}</em></b><small>${esc(x.blurb)}</small><i class="bars" role="img" aria-label="Strength ${i + 1} of ${ls.length}">${ls.map((_, k) => `<i class="${k <= i ? 'f' : ''}"></i>`).join('')}</i></span></span></label>`).join('')}</div></fieldset>` : '';
-      this.open(mode === 'bot' ? 'Play the computer' : 'Two players', `<form id="new" data-mode="${mode}" style="display:grid;gap:18px">${foes}
+      const foes = mode === 'bot' ? Picker.html(ls, l, medal) : '';
+      this.open(mode === 'bot' ? 'Play the computer' : 'Two players', `<form id="new" data-mode="${mode}">${foes}
         <fieldset><legend>Play to</legend>${pick('length', [[1, '1'], [3, '3'], [5, '5'], [7, '7'], [11, '11'], [0, 'Unlimited']], l.length)}</fieldset>
         <fieldset><legend>${mode === 'bot' ? 'Your checkers' : 'Player 1 has'}</legend>${pick('side', [['light', 'Light'], ['dark', 'Dark'], ['random', 'Surprise me']], l.side)}</fieldset>
         <label class="sw"><div>Doubling cube<small>Raise the stakes mid-game. Leave it off while you are learning.</small></div><input type="checkbox" name="cube" id="n-cube" ${l.cube ? 'checked' : ''}></label>
         ${mode === 'bot' ? `<label class="sw"><div>Coach<small>Speaks up before you make a serious mistake.</small></div><input type="checkbox" id="n-coach" ${S.coach !== 'off' ? 'checked' : ''}></label>` : ''}</form>`,
-      `${this.replaces()}<button class="btn pri fill" data-go="begin">Start</button>`);
+      `${this.replaces()}<button class="btn pri fill" data-go="begin">Start</button>`, mode === 'bot');
+      if (foes) { Picker.fill($('new')); $('new').addEventListener('change', () => Picker.fill($('new'))); }
     },
     replaces() { // starting over would end a match that is still going
       const s = Store.loadMatch();
@@ -183,7 +185,8 @@
     startNew() {
       const f = $('new'), d = new FormData(f);
       if ($('n-coach')) Store.set('coach', $('n-coach').checked ? (S.coach === 'off' ? 'blunders' : S.coach) : 'off');
-      this.begin({ mode: f.dataset.mode, level: d.get('level') || S.last.level, length: +d.get('length'), side: d.get('side'), cube: $('n-cube').checked });
+      const foe = d.get('level');
+      this.begin({ mode: f.dataset.mode, ...(foe && { level: foe, chosen: Picker.chosen(foe) }), length: +d.get('length'), side: d.get('side'), cube: $('n-cube').checked });
     },
 
     boards() {
@@ -282,7 +285,7 @@
       const rec = Store.stats.games.find((x) => x.t === g.result.at), r = this.report(g), y = r.you;
       if (!rec || rec.acc !== undefined || y.acc === null) return;
       const luck = y.luck - r.them.luck;
-      Object.assign(rec, { acc: +y.acc.toFixed(1), n: y.n, luck: +luck.toFixed(3) });
+      Object.assign(rec, { acc: +y.acc.toFixed(1), pr: +y.pr.toFixed(2), n: y.n, luck: +luck.toFixed(3) });
       Store.saveStats();
       this.awardLate(g, { acc: y.acc, n: y.n, luck });
     },
@@ -291,6 +294,7 @@
     award(s) { // called once, when a game against the computer ends
       s.result.award = T.finish(Store.book, T.factsOf(s, s.you, null), this.level(s.level));
       Store.saveBook();
+      if (s.helped) { Store.stats.games[Store.stats.games.length - 1].help = 1; Store.saveStats(); } // hints say nothing about the player's own strength
     },
     awardLate(s, grade) { // the review has judged every move
       const more = T.reviewed(Store.book, T.factsOf(s, s.you, grade));
