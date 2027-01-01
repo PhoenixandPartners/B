@@ -328,7 +328,7 @@
     // The part of the board where a die would show behind this rectangle of the screen: its foot is lowest in the picture, its far top edge highest.
     behind(l, t, r, b) { const c = this.seat.cam, p = M.unproject(c, l, t, 0), q = M.unproject(c, r, b, this.ds), o = M.unproject(c, l, b, 0), e = M.unproject(c, r, t, 0); return { x0: Math.min(p.x, o.x), x1: Math.max(q.x, e.x), z0: p.z, z1: q.z }; }
     spots(p, n) { // side by side in the clear part of the field, two by two where there is no room for a row
-      const box = this.field(p), s = this.ds, posts = this.posts(), right = box.x0 > 0, cube = this.cubeLies(), e = this.cubePx * 0.7;
+      const box = this.field(p), s = this.ds, posts = this.posts(), right = box.x0 + box.x1 > 0, cube = this.cubeLies(), e = this.cubePx * 0.7;
       const x0 = cube && !right && cube.x < 0 ? cube.x + e : box.x0, x1 = cube && right && cube.x > 0 ? cube.x - e : box.x1; // beside the cube, not around it
       for (const r of [0, 1, 2]) {
         const keep = this.keepOut(r), a = right ? Math.max(x0, keep.length ? keep[0].x1 : -1e9) : x0, b = right ? x1 : Math.min(x1, keep.length ? keep[0].x0 : 1e9);
