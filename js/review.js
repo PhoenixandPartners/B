@@ -112,7 +112,7 @@
     // Where the game turned: the biggest single change in the player's chances.
     let turn = null, last = 0.5;
     for (const e of ev) { if (e.w === null) continue; const d = e.w - last; if (!turn || Math.abs(d) > Math.abs(turn.d)) turn = { i: e.i, d, from: last }; last = e.w; }
-    const top = [you, them].map((l) => highlights(l, ev)), marks = new Set(top.flatMap((h) => [h.find, h.slip, h.roll]).filter((i) => i !== null));
+    const top = [you, them].map((l) => highlights(l, ev, l === you)), marks = new Set(top.flatMap((h) => [h.find, h.slip, h.roll]).filter((i) => i !== null));
     for (const e of ev) if ((e.p === me && e.err >= LIMITS.mistake) || e.cls === 'brilliant') marks.add(e.i);
     if (turn && Math.abs(turn.d) >= 0.12) marks.add(turn.i);
     return { events: ev, you: side(you, me), them: side(them, 1 - me), phases: ph, moments: [...marks].sort((a, b) => a - b), top, turn, me, ...balance(s, me) };
@@ -120,9 +120,9 @@
   // The three things worth showing for one side, as event numbers or null: the best find (right,
   // with plenty to choose from, where the next best play was clearly worse), the costliest decision,
   // and the luckiest roll, counting above all those that changed who was going to win.
-  function highlights(list, ev) {
+  function highlights(list, ev, mine) {
     const pick = (score, least) => { let best = null, top = least; for (const e of list) { const v = score(e); if (v > top) { top = v; best = e.i; } } return best; };
-    const before = (e) => { for (let i = e.i - 1; i >= 0; i--) if (ev[i].w !== null) return ev[i].w; return 0.5; };
+    const before = (e) => { for (let i = e.i - 1; i >= 0; i--) if (ev[i].w !== null) return ev[i].w; return 0.5; }, best = (e) => (mine ? e.rec.a.top[0].w : 1 - e.rec.a.top[0].w); // what the roll allowed, whatever was then played
     return {
       find: pick((e) => {
         const a = e.rec.a, t = a && a.top;
@@ -130,7 +130,7 @@
         return Math.min(0.6, t[0].q - t[1].q) + (e.cls === 'brilliant' ? 1 : 0);
       }, 0.04),
       slip: pick((e) => (e.cls ? e.err : -1), LIMITS.good),
-      roll: pick((e) => { const l = (e.kind === 'move' && e.rec.a && e.rec.a.luck) || 0; return l > 0.1 ? l * (Math.abs(e.w - before(e)) < 0.05 ? 0.25 : 1) : -1; }, 0.1),
+      roll: pick((e) => { const l = (e.kind === 'move' && e.rec.a && e.rec.a.luck) || 0; return l > 0.1 ? l * (Math.abs(best(e) - before(e)) < 0.05 ? 0.25 : 1) : -1; }, 0.1),
     };
   }
   // Where the points came from, seen from player `me`: what the dice brought (each
@@ -436,9 +436,9 @@
     if (!known) return won ? `You beat ${L}` : lost ? `${W} won this one` : `${W} beat ${L}`;
     if (P >= 0.15 && D <= -0.15) return `${W} beat ${lost ? 'you' : L} against the dice`;
     if (P >= 0.15 && P > D) return `${W} outplayed ${lost ? 'you' : L}`;
-    if (P <= -0.15 && D > 0) return won ? 'The dice won this one for you' : lost ? 'Better moves, worse dice' : `The dice won this one for ${W}`;
-    if (P >= 0.15) return lost ? `${W} had better moves and dice` : `${W} won on moves and dice`;
-    if (D >= 0.5) return lost ? 'The dice decided this one' : `${W} won, with help from the dice`;
+    if (P <= -0.15 && D > 0) return won ? 'The dice won this one for you' : lost ? 'You lost, with the better moves' : `The dice won this one for ${W}`;
+    if (P >= 0.15) return `${W} won on moves and dice`;
+    if (D >= 0.5) return `${W} won, with help from the dice`;
     return won ? `You beat ${L}` : lost ? `${W} came out ahead` : `${W} beat ${L}`;
   }
   // How it ended and what it was worth.

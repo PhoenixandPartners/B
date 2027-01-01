@@ -187,3 +187,9 @@ test('the headline and the ending say how it was won', () => {
   assert.match(V.ending({ ...s, result: { winner: 1, kind: 1, points: 1, how: 'resign' }, score: [0, 1] }, name), /^You resigned: 1 point\./);
   assert.equal(V.verdict(s, V.report({ ...s, log: [] }, 0), name), 'You beat Zara');
 });
+
+test('a lucky roll is measured by what it allowed, not by the move then played', () => {
+  const r = record(start, 0, [3, 1], runner, [[point5, 0.6], [runner, -0.2]]); r.a.luck = 0.3; // 50% before, 80% with the best move, 40% after the one played
+  const small = record(start, 0, [3, 1], point5, [[point5, -0.2], [runner, -0.21]]); small.a.luck = 0.4; // more points on average, but the same chances
+  assert.equal(V.report(game([r, small]), 0).top[0].roll, 0);
+});
