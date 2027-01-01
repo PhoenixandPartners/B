@@ -9,6 +9,7 @@
 #board.solid .center { left: var(--mx, 50%); top: var(--my, 50%); }
 #board.solid #note { left: var(--mx, 50%); top: var(--my, 50%); }
 .pins { inset: 0; pointer-events: none; z-index: 5; }
+.reviewing .pins { z-index: 72; } /* verdicts over the arrows, as on the flat board */
 .pins > * { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 .pile i { position: absolute; display: grid; place-items: center; width: max(17px, calc(var(--d) * .62)); height: max(17px, calc(var(--d) * .62)); transform: translate(-50%, -50%); border-radius: 50%; background: #111d; color: #fff; font: 800 max(12px, calc(var(--d) * .42))/1 "Hanken Grotesk", system-ui, sans-serif; }
 #board.solid .lzone { background: none; } /* it lies over the checkers here, not under them */

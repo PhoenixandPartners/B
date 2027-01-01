@@ -57,10 +57,21 @@
         try { await load3d(); } catch (_) { why = 'The 3D board could not be loaded'; }
         if (this.want !== want || this.solid) return this.solid;
         if (!why) { try { this.become(root.BG.Board3D); } catch (e) { why = '3D is not available in this browser'; if (this.solid) this.become(Board); } }
-      } else this.become(Board);
+      } else {
+        await this.flatReady(); // so that the flat board is there, whole, the moment the solid one goes
+        if (this.want !== want || !this.solid) return this.solid;
+        this.become(Board);
+      }
       this.want = this.solid;
       if (this.onView) this.onView(this.solid, why);
       return this.solid;
+    }
+    flatReady() {
+      const dpr = Math.min(3, root.devicePixelRatio || 1);
+      return !this.w ? Promise.resolve() : new Promise((ok) => {
+        setTimeout(ok, 900); // never held up for long
+        root.BG.Painter.want('board', [Geo.layout(this.w, this.h, { homeRight: this.look.homeRight }), this.look.board, { dpr, numbers: this.look.numbers }], ok);
+      });
     }
     // The same object, drawn another way: position, dice, cube and everything the game holds on to stay put.
     become(kind) {
@@ -84,21 +95,14 @@
     }
     paint(tell = true) {
       if (!this.w) return;
-      const A = root.BG.Art, dpr = Math.min(3, root.devicePixelRatio || 1);
+      const dpr = Math.min(3, root.devicePixelRatio || 1);
       const g = this.g = Geo.layout(this.w, this.h, { homeRight: this.look.homeRight });
-      const st = this.host.style;
-      st.width = g.w + 'px'; st.height = g.h + 'px';
-      A.drawBoard(this.surface, g, this.look.board, { dpr, numbers: this.look.numbers });
-      this.surface.style.width = g.w + 'px'; this.surface.style.height = g.h + 'px';
-      const ds = this.ds = Math.round(Math.max(28, Math.min(60, g.d * 0.98)));
+      const st = this.host.style, size = this.surface.style;
+      st.width = size.width = g.w + 'px'; st.height = size.height = g.h + 'px';
+      this.ds = Math.round(Math.max(28, Math.min(60, g.d * 0.98)));
       this.ew = Math.round(g.tray.w * 0.86); this.et = Math.max(4, Math.min(g.d * 0.34, (g.tray.h / 2 - g.d * 0.6) / 15));
-      const url = (c) => `url(${c.toDataURL()})`;
-      this.skins(Math.round(g.d), dpr); st.setProperty('--ds', ds + 'px'); st.setProperty('--ew', this.ew + 'px'); st.setProperty('--et', this.et + 'px');
-      for (const p of [0, 1]) {
-        const s = this.sides[p];
-        st.setProperty(`--edge${p}`, url(A.checkerEdge(this.set, s, this.ew, Math.ceil(this.et), { dpr })));
-        for (let v = 1; v <= 6; v++) st.setProperty(`--die${p}${v}`, url(A.die(this.set, s, v, ds, { dpr })));
-      }
+      st.setProperty('--d', Math.round(g.d) + 'px'); st.setProperty('--ds', this.ds + 'px'); st.setProperty('--ew', this.ew + 'px'); st.setProperty('--et', this.et + 'px');
+      root.BG.Painter.dress(this, g, dpr); // the pictures, when they are ready
       this.cubePx = Math.round(g.cubeTray ? g.cubeTray.w * 0.72 : g.bar.w * 0.86);
       this.placeHot();
       this.place();
@@ -106,10 +110,6 @@
       this.placeCube();
       this.clearMarks(); this.clearArrows();
       if (tell && this.repaint) this.repaint();
-    }
-    skins(d, dpr) { // what the page around the board uses too: the size of a checker, and both checkers for the name plates
-      this.host.style.setProperty('--d', d + 'px');
-      for (const p of [0, 1]) document.documentElement.style.setProperty(`--face${p}`, `url(${root.BG.Art.checker(this.set, this.sides[p], d, { dpr }).toDataURL()})`);
     }
 
     // ---- where things sit. loc: 0..23 own points, 24 bar, -1 off
@@ -291,7 +291,7 @@
       else if (c.owner < 0) { x = (g.homeRight ? g.left.x : g.right.x + g.right.w - 1.2 * g.cw) + 0.6 * g.cw; y = g.cy; }
       else { x = g.cx; y = mine ? g.fy + g.left.h - half : g.fy + half; }
       const v = c.value === 1 ? 64 : c.value;
-      if (e.v !== v || e.px !== px) { e.v = v; e.px = px; e.style.width = e.style.height = px + 'px'; e.style.backgroundImage = `url(${root.BG.Art.cube(v, px * 1.7, { dpr: Math.min(3, root.devicePixelRatio || 1) }).toDataURL()})`; }
+      if (e.v !== v || e.px !== px) { e.v = v; e.px = px; e.style.width = e.style.height = px + 'px'; root.BG.Painter.style(e, 'background-image', 'cube', [v, px * 1.7, { dpr: Math.min(3, root.devicePixelRatio || 1) }]); }
       e.classList.toggle('glide', !!anim && !!this.speed && !still());
       e.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) rotate(${c.owner < 0 && !big ? -90 : 0}deg) scale(${big ? 1.7 : 1})`;
       e.setAttribute('aria-label', c.value === 1 ? 'Doubling cube, in the middle' : `Doubling cube at ${c.value}, ${c.owner < 0 ? 'offered' : mine ? 'yours' : 'theirs'}`);
@@ -324,9 +324,9 @@
     }
 
     badge(p, loc, html) { // the verdict on a move, pinned to the checker that made it
-      const k = this.key(loc), n = this.stacks[p][k].length, q = this.slot(p, k, Math.max(0, n - 1), n), g = this.g, m = mk('span', 'badge', this.marks), r = g.d * 0.36;
+      const k = this.key(loc), n = this.stacks[p][k].length, q = this.slot(p, k, Math.max(0, n - 1), n), g = this.g, m = mk('span', 'badge', this.marks), r = Math.max(11, g.d * 0.42), room = Math.max(11, g.d * 0.31) + 3;
       m.innerHTML = html;
-      const x = Math.min(g.w - g.d * 0.3, q.x + r), y = Math.max(g.d * 0.3, q.y - r);
+      const x = Math.min(g.w - room, q.x + r), y = Math.max(room, Math.min(g.h - room, q.y + (q.y < g.cy ? r : -r))); // towards the middle, clear of its stack, and whole even at the very edge
       m.style.transform = `translate(${x}px,${y}px)`;
     }
 

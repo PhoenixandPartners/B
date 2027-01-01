@@ -28,11 +28,17 @@
     { key: 'seal', group: 'Skill and nerve', name: 'Fine play', how: ['Play a game with 85% accuracy', 'Play a game with 90% accuracy', 'Play a game with 95% accuracy'], goals: [85, 90, 95], unit: 'acc', value: (f) => (f.acc && f.n >= 12 && !f.helped ? f.acc : 0) },
     { key: 'compass', group: 'Skill and nerve', name: 'Grand tour', how: ['Beat three different opponents', 'Beat six', 'Beat all nine'], goals: [3, 6, 9], value: (f, b) => Object.keys(b.bots).length },
     { key: 'crown', group: 'Skill and nerve', name: 'Giant slayer', how: ['Win a game against Caspian', 'Win a match to 3 or longer against Caspian', 'Win a match to 7 or longer against Caspian'], goals: [1, 2, 3], unit: 'tier', value: (f, b) => b.bots.caspian || 0 },
+    { key: 'podium', group: 'Tournaments', name: 'On the podium', how: ['Finish a tournament in the top three', 'Do it 3 times', 'Do it 10 times'], goals: [1, 3, 10], value: (f, b) => clean(b).filter((x) => x.place <= 3).length },
+    { key: 'trophy', group: 'Tournaments', name: 'Cup winner', how: ['Win a tournament', 'Win three different tournaments', 'Win all six'], goals: [1, 3, 6], value: (f, b) => new Set(clean(b).filter((x) => x.place === 1).map((x) => x.e)).size },
+    { key: 'plate', group: 'Tournaments', name: 'Second chance', how: ['Lose your first match in a cup, and win the Plate'], goals: [1], value: (f, b) => clean(b).filter((x) => x.f === 'cup' && x.place === 5).length },
+    { key: 'laurel', group: 'Tournaments', name: 'Unbeaten', how: ['Win a league without losing a match'], goals: [1], value: (f, b) => clean(b).filter((x) => x.f === 'league' && x.won === x.of).length },
     { key: 'book', group: 'Curiosity', name: 'Scholar', how: ['Finish a lesson', 'Finish four lessons', 'Finish all the lessons'], goals: [1, 4, 8], value: (f, b) => b.lessons },
     { key: 'dice', group: 'Curiosity', name: 'Trust, but verify', how: ['Check the dice after a game'], goals: [1], value: (f, b) => b.checked },
   ];
 
-  const blank = () => ({ got: {}, best: {}, bots: {}, wins: 0, games: 0, streak: 0, gammons: 0, barHits: 0, cashes: 0, lessons: 0, checked: 0, rating: 1500, rated: 0, history: [] });
+  const blank = () => ({ got: {}, best: {}, bots: {}, wins: 0, games: 0, streak: 0, gammons: 0, barHits: 0, cashes: 0, lessons: 0, checked: 0, rating: 1500, rated: 0, history: [], cups: [] });
+  const clean = (b) => (b.cups || []).filter((x) => !x.helped); // with hints a tournament earns nothing
+
 
   // What happened in a finished game, from the point of view of player `me`.
   function factsOf(s, me, grade) {
@@ -96,6 +102,17 @@
     out.fresh = settle(book, f);
     return out;
   }
+  // A finished tournament goes in the book, whoever won it. The newest hundred are
+  // kept, and older ones only if they earned a prize.
+  function cup(book, entry) {
+    book.cups = joinCups(book.cups, [entry]);
+    return settle(book, NONE);
+  }
+  function joinCups(a, b) {
+    // One tournament counts once, however many devices it was finished on: the first finish stands.
+    const all = new Map(); for (const x of [...(a || []), ...(b || [])]) if (x && x.at) { const k = x.id || `${x.at}|${x.e}`, y = all.get(k); if (!y || x.at < y.at) all.set(k, x); }
+    return [...all.values()].sort((x, y) => x.at - y.at).filter((x, i, l) => i >= l.length - 100 || (x.place <= 5 && !x.helped));
+  }
   // Later, when the review has judged every move, some achievements can follow.
   const reviewed = (book, f) => settle(book, f);
   const note = (book, what, n) => { if (what === 'lessons') book.lessons = Math.max(book.lessons, n); else if (what === 'checked') book.checked++; return settle(book, NONE); };
@@ -106,7 +123,7 @@
     return { tier: tierOf(a, t), done: t === a.goals.length, how: a.how[Math.min(t, a.how.length - 1)], frac: next ? (count ? Math.min(1, v / next) : 0) : 1, text: next && count ? `${Math.min(v, next)} of ${next}` : '' };
   }
 
-  const api = { LIST, TIERS, blank, factsOf, finish, reviewed, note, progress, chance, rate };
+  const api = { LIST, TIERS, blank, factsOf, finish, reviewed, note, cup, joinCups, progress, chance, rate };
   if (node) module.exports = api;
   else (root.BG = root.BG || {}).Trophies = api;
 })(typeof self !== 'undefined' ? self : globalThis);

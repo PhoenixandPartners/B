@@ -6,7 +6,7 @@ to install, no accounts, no ads.
 ```
 npm run serve     # http://localhost:8080
 npm test          # rules, dice, matches, engine, lessons, trophies, review, 3D
-npm run test:browser   # plays whole games through the real page (needs Playwright)
+npm run test:browser   # plays whole games and tournaments through the real page (needs Playwright)
 VIEW=3d npm run test:browser   # the same on the 3D board
 ```
 
@@ -17,6 +17,8 @@ Opening `index.html` straight from disk also works.
 - **Nine opponents with different styles**, from Bibi, who is new to the game,
   to Caspian, the Master. All of them play by the same rules and see only what
   you see: the position, the dice on the table and the score.
+- **Tournaments**: three knockout cups and three leagues in which the computer
+  players compete as well. See below.
 - **Two players** on one screen, with an option to turn the board around.
 - **Single games, matches to 1, 3, 5, 7 or 11, and unlimited play**, with or
   without the doubling cube.
@@ -25,6 +27,10 @@ Opening `index.html` straight from disk also works.
   one step at a time, confirm at the end of the turn.
 - **Hints and a coach** who speaks up before a serious mistake, if you want one.
 - **A full game review.** See below.
+- **A fair match**: every opponent shows your own chance of beating them, worked
+  out from your results, and one is marked as a good match for you.
+- **Luck in perspective**: Stats shows your luck over all games next to the range
+  that fair dice usually give.
 - **Trophies**: a medal for each opponent, achievements, a rating, and prizes to
   play with.
 - **Eight short lessons** on the real board, from which way to move to when to
@@ -34,12 +40,37 @@ Opening `index.html` straight from disk also works.
 - A match is saved after every action and picks up exactly where it stopped.
 - Works with keyboard and screen readers, and respects reduced motion.
 
+## Tournaments
+
+Six events of rising strength. A cup has eight players: quarter-finals, semi-finals
+and a final two points longer; the four who lose first play on for the Plate, and the
+losers of the semi-finals for third place. A league has six players who all meet
+once; matches won, then points difference, then the matches between those level,
+then points won decide the order. Matches are to 1, 3, 5 or 7 points with the cube
+and the Crawford rule.
+
+- **The other matches are really played**: the same engine, levels and sealed dice as
+  a game against you, one turn at a time, in the gaps of your own game. No result is
+  ever made up. Any match, running or finished, can be watched on the board, and a
+  finished game can be reviewed. The tables wait when you leave the tournament.
+- A finished game is kept as its secret and its choices, about 250 letters. The dice
+  follow from the secret, so playing a record back also checks it.
+- A tournament has its own place in storage beside the friendly match.
+- Hints are allowed, but then the tournament gives no trophy.
+
+`js/cup.js` holds the rules and the records (no screen), `js/cup-hall.js` plays the
+other tables, `js/cup-watch.js` shows a match on the board, `js/cup-ui.js` and
+`css/cup.css` are the screens, and `js/cup-art.js` paints the cups.
+
 ## The game review
 
 After a game, or later from Stats, the review goes over every move by both sides:
 
-- An accuracy score each, the strength that play corresponds to, accuracy by stage
-  of the game, how lucky each side was, and a graph of your winning chances.
+- One line on who won and why, an accuracy score each and the strength that play
+  corresponds to, and a graph of your winning chances with the moments that decided
+  the game on it: the best find, the costliest mistake and the luckiest roll of each side.
+- What to work on: the one or two habits that cost you the most, counted, not guessed.
+- How much of the result came from the dice and how much from the moves, in points.
 - Every move gets a class, from *brilliant* (right, and bold: it takes a real risk
   that the safer moves were clearly worse than) through *best*, *good*,
   *inaccuracy* and *mistake* to *blunder*, plus *missed chance* for a hit passed up
@@ -47,7 +78,12 @@ After a game, or later from Stats, the review goes over every move by both sides
 - Step through the game on the board, with a comment on each move. The comments
   are built from things counted in the position: how many of the 36 rolls hit, which
   points were made or broken, how long the wall is.
-- See the best move played out, or try your own mistakes again.
+- For a mistake, your move and the better one are drawn together, a broken arrow and a
+  solid one. Tap either, or any other good move, to see it played.
+- Try your own mistakes again as a set of puzzles, with three tries, hints and a score.
+  Any move that costs less than 0.008 counts as right.
+- Keys: left and right, space for the next move, N for the next mistake, B for the best
+  move, R to try again, P to play on by itself, Esc for the report.
 
 The scale is points lost against the best move at the current stake: under 0.02 is
 fine, 0.04 a mistake, 0.08 a blunder. Accuracy is the average of
@@ -132,14 +168,17 @@ not an oracle.
 | `js/net.js`, `js/brain.js` | The engine and its weights |
 | `js/engine.js`, `js/worker.js` | Runs the engine off the main thread |
 | `js/geo.js`, `js/art.js` | Where everything sits, and painting it |
+| `js/painter.js`, `js/paint-worker.js` | Keeps the painting off the main thread, and keeps what is painted |
 | `js/board.js` | The board on screen: checkers, dice, cube, touch, keyboard |
 | `js/board3d.js`, `board3d.css` | The same board in 3D, loaded when it is first wanted |
 | `js/solid.js`, `js/craft3d.js` | For 3D: camera, stacking and tumbling dice; shapes and surfaces |
 | `js/vendor/three.min.js` | The parts of three.js the 3D board uses |
 | `js/play.js` | Runs a match: turns, undo, hints, coach |
-| `js/review.js`, `js/reviewer.js` | The game review: judgement and words, then the screens |
+| `js/review.js`, `js/reviewer.js` | The game review: judgement and words, then the screens (styled in `css/review.css`) |
 | `js/learn.js`, `js/trophies.js`, `js/store.js`, `js/sound.js` | Lessons, trophies, saving, sound |
-| `js/app.js`, `app.css` | Screens around the board |
+| `js/odds.js`, `js/picker.js`, `js/luck.js` | Your chances against each opponent, choosing one, luck over many games |
+| `js/finale.js` | The moment after a win |
+| `js/app.js`, `app.css`, `sheets.css` | Screens around the board |
 | `training/` | How the network was made and measured |
 
 Everything you do is kept in this browser's local storage. When the game is

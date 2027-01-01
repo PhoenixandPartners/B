@@ -162,3 +162,40 @@ test('hints and declined resignations are forgotten when the next game starts, w
     assert.equal(m.s.helped, helped);
   }
 });
+
+test('shut out on the bar: nothing is rolled, the turn passes, and the sealed dice stay in order', () => {
+  const m = new Match({ length: 5, secret: secret(5) });
+  m.open();
+  const at = (me, them) => { const b = new Int8Array(50); for (const k in me) b[k - 1] = me[k]; for (const k in them) b[24 + +k] = them[k]; m.setBoard(b); m.s.start = m.s.board; m.s.phase = 'roll'; m.s.turn = 0; };
+  at({ 25: 1, 6: 5 }, { 1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 6: 2 });
+  assert.ok(m.stuck());
+  const n = m.s.rollNo, rolls = m.s.rolls.length, board = m.s.board;
+  m.skip();
+  assert.deepEqual([m.s.turn, m.s.phase, m.s.rollNo, m.s.rolls.length, m.s.board], [1, 'roll', n, rolls, board]);
+  assert.equal(m.s.log.at(-1).t, 'skip');
+  assert.ok(!m.stuck() && m.legal().length === 0);
+  assert.throws(() => m.skip());
+  assert.deepEqual(m.roll(), D.roll(m.s.secret, n));
+  at({ 25: 1, 6: 5 }, { 1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 6: 1 }); // one blot is a way in
+  assert.ok(!m.stuck());
+});
+
+test('no roll is skipped that could have been played, and none is made that could not', () => {
+  const r = seq(41);
+  let seen = 0;
+  for (let g = 0; g < 400; g++) {
+    const b = new Int8Array(50);
+    if (g % 2) { // on the bar against a home board with at most one way in
+      for (let k = 0; k < 6; k++) b[25 + k] = 2;
+      if (r(2)) b[25 + r(6)] = r(2);
+      b[24] = 1 + r(3); b[6 + r(12)] += 5;
+    } else for (let p = 0; p < 2; p++) for (let i = 0; i < 15; i++) { const k = r(4) ? r(7) : r(25); if (k === 24 || !b[(1 - p) * 25 + 23 - k]) b[p * 25 + k]++; }
+    const m = new Match({ length: 0 });
+    m.setBoard(b); m.s.phase = 'roll'; m.s.turn = 0;
+    let any = false;
+    for (let x = 1; x < 7; x++) for (let y = 1; y <= x; y++) any = any || R.turns(b, 0, x, y).some((t) => t.steps.length);
+    assert.equal(m.stuck(), !any);
+    seen += !any;
+  }
+  assert.ok(seen > 50 && seen < 350, `${seen} of 400 positions were shut out`);
+});

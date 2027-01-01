@@ -4,7 +4,7 @@
 //
 // Drawing happens on demand. When nothing moves, nothing runs.
 (function (root) {
-  const { THREE: T, BG } = root, { Rules: R, Solid: M, Craft3D: K, Board, Art } = BG;
+  const { THREE: T, BG } = root, { Rules: R, Solid: M, Craft3D: K, Board, Art, Painter } = BG;
   const { clamp } = Art.parts, PI = Math.PI, FLAT = [0, 0, 0, 1], RIM = M.qaxis(1, 0, 0, PI / 2);
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ease = (t) => t * t * (3 - 2 * t), out = (t) => 1 - (1 - t) ** 3, mix = (a, b, t) => a + (b - a) * t;
@@ -88,7 +88,8 @@
       const { g, cam, size } = this.seat = M.seat(this.w, this.h, { homeRight: this.look.homeRight }), st = this.host.style, key = this.look.board, B = Art.parts.board(key), dpr = Math.min(3, root.devicePixelRatio || 1);
       this.g = g; this.ds = size.die;
       st.width = this.w + 'px'; st.height = this.h + 'px';
-      this.skins(Math.round((g.d * cam.f) / cam.dist), dpr);
+      const d = Math.round((g.d * cam.f) / cam.dist), page = document.documentElement; st.setProperty('--d', d + 'px');
+      for (const p of [0, 1]) Painter.style(page, `--face${p}`, 'checker', [this.set, this.sides[p], d, { dpr }]); // the name plates show both checkers too
       const sharp = Math.min(8, this.gl.capabilities.getMaxAnisotropy()), sizeKey = [this.w, this.h, this.look.homeRight].join(), S = this.scene;
       const fine = Math.min(2, dpr) * 1.1, res = Math.min(fine, 2048 / g.w, 2048 / g.h);
       S.environment = this.made('room', B.ui.table, (own) => own(K.room(this.gl, B.ui.table2))).texture;
@@ -150,7 +151,12 @@
       const c = this.seat.cam, w = this.w, h = this.h;
       if (!this.atHome) return c;
       const wide = innerWidth > innerHeight * 1.08;
-      return wide ? { ...c, tilt: 0.9, turn: -0.42, dist: w * 2.3, f: w * 2.3 * 1.42, ox: w * 1.2, oy: h * 0.62 } : { ...c, tilt: 0.9, turn: -0.36, dist: w * 2.3, f: w * 2.3 * 1.24, ox: w * 0.6, oy: h * 0.13 };
+      const far = { ...c, tilt: 0.9, turn: -0.36, dist: w * 2.3, f: w * 2.3 * 1.24, ox: w * 0.6, oy: h * 0.13 };
+      if (!wide && this.floor) { // upright, the whole case stays above the title
+        const { g, size } = this.seat, low = Math.max(...[-1, 1].map((s) => M.project(far, (s * g.w) / 2, -size.base, g.h / 2).y));
+        far.oy -= Math.max(0, low - this.floor);
+      }
+      return wide ? { ...c, tilt: 0.9, turn: -0.42, dist: w * 2.3, f: w * 2.3 * 1.42, ox: w * 1.2, oy: h * 0.62 } : far;
     }
     frame() { // the picture covers the whole window, so dice can come from outside the board and shadows fade on the table
       const r = this.host.getBoundingClientRect(), W = innerWidth, H = innerHeight, box = { x: -r.left, y: -r.top, w: W, h: H };
@@ -162,6 +168,11 @@
       }
       if (!this.cam || (this.home === this.atHome && !this.tweens.some((t) => t.tag === 'cam'))) { this.home = this.atHome; this.cam = { ...this.views() }; }
       this.aim(); this.pose();
+    }
+    clearOf(e) { // the title on the home screen: where the board has to end, upright
+      const y = e.getBoundingClientRect().top - this.host.getBoundingClientRect().top;
+      if (this.floor === y) return;
+      this.floor = y; if (this.gl && this.cam && this.atHome) this.frame();
     }
     get atHome() { return !!this.app && this.app.dataset.screen === 'home'; }
     pose() { // glide between the two views
@@ -429,7 +440,8 @@
     badge(p, loc, html) {
       const k = this.key(loc), n = this.stacks[p][k].length, q = this.slot(p, k, Math.max(0, n - 1), n), d = (this.g.d * this.seat.cam.f) / this.seat.cam.dist, m = document.createElement('span');
       m.className = 'badge'; m.innerHTML = html;
-      m.style.transform = `translate(${Math.min(this.w - d * 0.3, q.x + d * 0.36)}px,${Math.max(d * 0.3, q.y - d * 0.34)}px)`; this.pins.append(m);
+      const r = Math.max(11, d * 0.42), room = Math.max(11, d * 0.31) + 3; // as on the flat board: towards the middle, clear of its stack
+      m.style.transform = `translate(${Math.min(this.w - room, q.x + r)}px,${Math.max(room, Math.min(this.h - room, q.y + (q.y < this.h / 2 ? r : -r)))}px)`; this.pins.append(m);
     }
 
     // ---------------------------------------------------------------- touch and mouse, in perspective

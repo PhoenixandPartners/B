@@ -55,14 +55,14 @@ async function play(base, w, h, touch) {
 async function review(page) {
   const bad = [];
   await page.click('[data-go=review]');
-  await page.waitForSelector('.rv-table', { timeout: 60000 });
-  await page.click('[data-a=start]');
+  await page.waitForSelector('.rp-mo', { timeout: 60000 });
+  await page.click('.rp-go [data-a=start]');
   const n = await page.evaluate(() => BG.App.play.rev.rep.events.length);
-  for (let i = 1; i < n; i++) await page.click('[data-do=rev-next]');
+  for (let i = 1; i < n; i++) await page.click('#rv-nav [data-a=next]');
   await page.waitForTimeout(200);
   const at = await page.evaluate(() => { const v = BG.App.play.rev, p = BG.App.play; return { at: v.at, words: document.getElementById('rv-say').innerText, same: [0, 1].every((q) => p.view.stacks[q].slice(0, 25).every((s, i) => s.length === v.board[q * 25 + i])) }; });
   if (at.at !== n - 1 || !at.words || !at.same) bad.push(`review ended wrongly: ${JSON.stringify(at)}`);
-  await page.click('#tools [data-a=exit]');
+  await page.click('.rv-top [data-a=exit]');
   await page.waitForSelector('[data-go=next]', { timeout: 5000 }).catch(() => bad.push('leaving the review did not return to the result'));
   return bad;
 }
@@ -73,9 +73,9 @@ async function retry(page) {
   await page.evaluate(() => sessionStorage.clear()); // or the page would go back to the match
   await page.reload();
   await page.evaluate(() => { const g = BG.Store.games().pop(); BG.App.play.review(g, () => BG.App.home()); });
-  await page.waitForSelector('.rv-table', { timeout: 60000 });
-  await page.click('[data-a=start]');
-  const mistake = await page.evaluate(async () => { const v = BG.App.play.rev, i = v.mine()[0]; if (i === undefined) return false; await v.go(i, false); v.retry(); return true; });
+  await page.waitForSelector('.rp-mo', { timeout: 60000 });
+  await page.click('.rp-go [data-a=start]');
+  const mistake = await page.evaluate(async () => { const v = BG.App.play.rev, i = v.mine()[0]; if (i === undefined) return false; await v.go(i, false); v.action('retry'); return true; });
   if (!mistake) { console.log('     (no mistake to try again in this game)'); return bad; }
   await page.waitForFunction(() => BG.App.play.active(), null, { timeout: 5000 }).catch(() => bad.push('trying a move again did not start'));
   if (!bad.length) await page.evaluate(async () => { const p = BG.App.play; for (let l; p.active() && (l = p.m.legal()).length;) await p.go(l[0].from, l[0].to); }).catch((e) => bad.push(`trying a move again: ${e.message}`));
