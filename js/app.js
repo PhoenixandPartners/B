@@ -39,15 +39,17 @@
       const cs = getComputedStyle($('play')), pw = W - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), ph = H - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
       const clamp = (a, x, b) => Math.max(a, Math.min(b, x));
       let w, h;
-      if (wide) { // the board first; the side rails share what is left
-        const rev = app.classList.contains('reviewing'), l = clamp(104, W * 0.115, 170), r = rev ? clamp(214, W * 0.27, 340) : clamp(118, W * 0.15, 210), gaps = 20;
+      const own = this.play.rev && this.play.rev.size(pw, ph); // the review lays out its own screen
+      if (own) [w, h] = own;
+      else if (wide) { // the board first; the side rails share what is left
+        const l = clamp(104, W * 0.115, 170), r = clamp(118, W * 0.15, 210), gaps = 20;
         h = ph; w = Math.min(pw - l - r - gaps, h * 1.62); h = Math.min(h, w / 1.27);
-        const spare = pw - gaps - w, rw = clamp(r, spare * 0.58, rev ? 380 : 330), lw = clamp(l, Math.min(spare * 0.42, spare - rw), 230);
+        const spare = pw - gaps - w, rw = clamp(r, spare * 0.58, 330), lw = clamp(l, Math.min(spare * 0.42, spare - rw), 230);
         app.style.setProperty('--lw', lw + 'px'); app.style.setProperty('--rw', rw + 'px');
         app.classList.toggle('roomy', lw >= 158);
       } else {
         app.classList.remove('roomy');
-        const free = ph - $('plate1').offsetHeight - $('plate0').offsetHeight - 30, room = free - (app.classList.contains('reviewing') ? clamp(200, free - pw * 1.06, 290) : 96); // the review needs more room for words
+        const room = ph - $('plate1').offsetHeight - $('plate0').offsetHeight - 126;
         w = pw; h = Math.min(room, w * 1.24);
         if (h < w * 1.04) h = Math.min(room, w * 0.84);
       }
@@ -75,7 +77,8 @@
     home() {
       this.play.stop();
       clearInterval(this.play.count); this.play.count = null; // the pip count may still be ticking
-      this.play.m = null; this.play.rev = null; this.play.practice = null; app.classList.remove('reviewing');
+      if (this.play.rev) this.play.rev.tear();
+      this.play.m = null; this.play.rev = null; this.play.practice = null;
       this.screen = 'home'; app.dataset.screen = 'home';
       try { sessionStorage.removeItem('backgammon.playing'); } catch (_) { /* fine without */ }
       this.close();
@@ -140,10 +143,7 @@
 
     tools() {
       const p = this.play, s = p.m && p.s, t = $('tools');
-      const rev = !!(p.rev && p.rev.framed), was = t.dataset.rev === '1';
-      if (!t.firstChild || rev !== was) t.innerHTML = rev ? `<button data-go="rev" data-a="summary">${icon('stats')}Report</button><button data-go="rev" data-a="exit">${icon('x')}Leave</button>` : `<button data-go="menu" aria-haspopup="dialog">${icon('menu')}Menu</button><button data-go="hint" id="t-hint">${icon('hint')}Hint</button>`;
-      t.dataset.rev = rev ? '1' : '';
-      if (rev) return;
+      if (!t.firstChild) t.innerHTML = `<button data-go="menu" aria-haspopup="dialog">${icon('menu')}Menu</button><button data-go="hint" id="t-hint">${icon('hint')}Hint</button>`;
       const can = s && !p.busy && !p.rev && !p.auto && s.phase !== 'over' && s.phase !== 'opening' && p.human(s.phase === 'double' ? 1 - s.turn : s.turn);
       $('t-hint').disabled = !can; $('t-hint').setAttribute('aria-pressed', !!p.hinted);
     },
@@ -273,7 +273,7 @@
       const r = this.report(g);
       $('perf-note').textContent = '';
       if (r.you.acc === null) return;
-      const foe = p.name(1 - r.me), net = r.you.luck - r.them.luck;
+      const foe = p.name(1 - r.me), net = r.dice;
       box.innerHTML = `<div><b>${r.you.acc.toFixed(1)}</b><span>${g.mode === 'two' ? 'Player 1’s' : 'your'} accuracy</span></div>${r.them.acc === null ? '' : `<div><b>${r.them.acc.toFixed(1)}</b><span>${esc(foe)}’s accuracy</span></div>`}${g.mode === 'two' ? '' : `<div><b>${net >= 0 ? '+' : '−'}${Math.abs(net).toFixed(1)}</b><span>${Math.abs(net) < 0.15 ? 'luck, about even' : net > 0 ? 'luck, in your favour' : 'luck, against you'}</span></div>`}`;
     },
     report(g) { if (this.rep && this.rep.g === g) return this.rep.r; const r = Review.report(g, g.mode === 'bot' ? g.you : 0, known); this.rep = { g, r }; return r; },
@@ -333,7 +333,7 @@
     },
     stats() {
       const g = Store.stats.games, d = Store.stats.dice, n = g.length;
-      if (!n) return this.open('Stats', '<p>Finish a game against the computer and your results appear here: wins by opponent, how accurately you play, how lucky you have been, your recent games to review, and a record of every die rolled.</p>', '<button class="btn pri fill" data-go="bot">Play a game</button>');
+      if (!n) return this.open('Stats', '<p>Finish a game against the computer and your results appear here: wins by opponent, how accurately you play, how lucky you have been, your recent games to review, and a record of every die rolled.</p>' + this.recent(), '<button class="btn pri fill" data-go="bot">Play a game</button>');
       const won = g.filter((x) => x.won).length, rated = g.filter((x) => x.acc !== undefined), last = rated.slice(-20), avg = (a) => a.reduce((t, x) => t + x.acc * x.n, 0) / Math.max(1, a.reduce((t, x) => t + x.n, 0));
       const luck = rated.reduce((t, x) => t + x.luck, 0), low = Math.min(70, Math.floor(Math.min(...last.map((x) => x.acc), 100) / 10) * 10 - 10);
       const rows = levels().map((l) => { const a = g.filter((x) => x.lvl === l.key); return a.length ? `<tr><td>${esc(l.name)}</td><td class="r">${a.length}</td><td class="r">${pct(a.filter((x) => x.won).length / a.length)}</td></tr>` : ''; }).join('');
@@ -425,7 +425,6 @@
         if (e.target === sheet) this.close();
       });
       sheet.addEventListener('change', (e) => { const x = e.target; if (x.dataset.s) this.setting(x.dataset.s, x.type === 'checkbox' ? x.checked : x.value); });
-      sheet.addEventListener('close', () => { if (this.play.rev && !sheet.open) this.play.rev.closed(); });
       sheet.addEventListener('submit', (e) => e.preventDefault());
       addEventListener('keydown', (e) => { if (this.screen === 'play' && !sheet.open && !(root.BG.Learn && root.BG.Learn.active)) this.play.key(e); });
       addEventListener('pagehide', () => { if (this.screen === 'play') this.play.save(); });

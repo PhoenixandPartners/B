@@ -36,8 +36,11 @@ Opening `index.html` straight from disk also works.
 
 After a game, or later from Stats, the review goes over every move by both sides:
 
-- An accuracy score each, the strength that play corresponds to, accuracy by stage
-  of the game, how lucky each side was, and a graph of your winning chances.
+- One line on who won and why, an accuracy score each and the strength that play
+  corresponds to, and a graph of your winning chances with the moments that decided
+  the game on it: the best find, the costliest mistake and the luckiest roll of each side.
+- What to work on: the one or two habits that cost you the most, counted, not guessed.
+- How much of the result came from the dice and how much from the moves, in points.
 - Every move gets a class, from *brilliant* (right, and bold: it takes a real risk
   that the safer moves were clearly worse than) through *best*, *good*,
   *inaccuracy* and *mistake* to *blunder*, plus *missed chance* for a hit passed up
@@ -45,7 +48,12 @@ After a game, or later from Stats, the review goes over every move by both sides
 - Step through the game on the board, with a comment on each move. The comments
   are built from things counted in the position: how many of the 36 rolls hit, which
   points were made or broken, how long the wall is.
-- See the best move played out, or try your own mistakes again.
+- For a mistake, your move and the better one are drawn together, a broken arrow and a
+  solid one. Tap either, or any other good move, to see it played.
+- Try your own mistakes again as a set of puzzles, with three tries, hints and a score.
+  Any move that costs less than 0.008 counts as right.
+- Keys: left and right, space for the next move, N for the next mistake, B for the best
+  move, R to try again, P to play on by itself, Esc for the report.
 
 The scale is points lost against the best move at the current stake: under 0.02 is
 fine, 0.04 a mistake, 0.08 a blunder. Accuracy is the average of
@@ -116,7 +124,7 @@ not an oracle.
 | `js/geo.js`, `js/art.js` | Where everything sits, and painting it |
 | `js/board.js` | The board on screen: checkers, dice, cube, touch, keyboard |
 | `js/play.js` | Runs a match: turns, undo, hints, coach |
-| `js/review.js`, `js/reviewer.js` | The game review: judgement and words, then the screens |
+| `js/review.js`, `js/reviewer.js` | The game review: judgement and words, then the screens (styled in `css/review.css`) |
 | `js/learn.js`, `js/trophies.js`, `js/store.js`, `js/sound.js` | Lessons, trophies, saving, sound |
 | `js/app.js`, `app.css` | Screens around the board |
 | `training/` | How the network was made and measured |

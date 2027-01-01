@@ -29,7 +29,7 @@
       };
       addEventListener('pointerdown', (e) => { this.touched = e.pointerType === 'touch'; Sound.wake(); }, { passive: true });
       $('c-main').onclick = () => this.main(); $('c-undo').onclick = () => this.undo(); $('c-alt').onclick = () => this.alt();
-      $('card').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) this.cardAction(b.dataset.do, b); });
+      $('card').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) this.cardAction(b.dataset.do); });
     }
 
     // ---- small helpers
@@ -345,9 +345,9 @@
     }
     judged(s) {
       if (this.m && this.m.s === s) this.save();
-      for (const g of [...this.pending]) if (!this.todo(g)) { this.pending.delete(g); Store.archive(g); this.app.judged(g); }
+      for (const g of [...this.pending]) if (!this.todo(g)) { this.pending.delete(g); if (g.mode !== 'bots') Store.archive(g); this.app.judged(g); } // a tournament keeps its own games
       this.app.perf();
-      if (this.rev && !this.rev.rep) this.rev.summary();
+      if (this.rev && this.rev.game === s) this.rev.filled();
     }
     async examine(s, r, log) { // `log` is kept because the next game starts a new one
       const E = root.BG.Engine, b = unpack(r.b || s.board);
@@ -355,7 +355,7 @@
         if (r.t === 'move') {
           const one = R.turns(b, r.p, ...r.d).length < 2;
           let a = await this.judge(b, r.p, r.d, r.c, unpack(r.e), 'call');
-          if (a.err >= MISTAKE && (s.mode === 'two' || r.p === s.you)) a = await this.judge(b, r.p, r.d, r.c, unpack(r.e), 'call', 2).catch(() => a); // look deeper before calling something a mistake
+          if (a.err >= MISTAKE && (s.mode !== 'bot' || r.p === s.you)) a = await this.judge(b, r.p, r.d, r.c, unpack(r.e), 'call', 2).catch(() => a); // look deeper before calling something a mistake
           a.forced = one;
           if (r !== log.find((x) => x.t === 'move')) a.luck = r4(a.top[0].q - await E.call('rollEquity', b, r.p, r.c));
           if (r.nc) { const q = await E.call('cube', b, r.p, r.c, { plies: 1 }); a.nc = q.double ? r4(Math.max(0, Math.min(q.dt, q.dp) - q.nd)) : 0; a.cw = r4(q.out[0]); }
@@ -414,7 +414,7 @@
       this.busy = false; this.save(); this.refresh();
       if (!S.confirm) this.humanMove(run);
     }
-    cardAction(a, b) {
+    cardAction(a) {
       if (a === 'hint-ok') return this.hint(true);
       if (a === 'hint-no') { this.card(''); return this.refresh(); }
       if (a.startsWith('hint-') && this.hinted) return a === 'hint-play' ? this.playHint(this.hintAt || 0) : this.pickHint(+a.slice(5));
@@ -425,7 +425,6 @@
       if (a === 'auto') { const s = this.s; this.auto = !this.auto; this.refresh(); if (this.auto && !this.busy && s.phase !== 'over' && this.human(s.phase === 'double' ? 1 - s.turn : s.turn)) this.advance(); return; } // on the computer's turn it simply finishes that first
       if (a === 'next-game') return this.app.nextGame();
       if (a === 'result') return this.app.result();
-      if (a.startsWith('rev-') && this.rev) return this.rev.action(a.slice(4), b);
     }
 
     // ---- drawing the current state
@@ -533,7 +532,7 @@
     key(e) {
       if (!this.m || e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (this.rev && !this.practice) { if (this.rev.key(k, e)) e.preventDefault(); return; }
+      if (this.rev && (!this.practice || (k === 'escape' && this.sel === null))) { if (this.rev.key(k, e)) e.preventDefault(); return; }
       const b = e.target.closest && e.target.closest('button'), onButton = b && !(b.parentElement === this.view.hot && !$('c-main').hidden); // a point tapped earlier must not swallow Roll and Done
       if (this.view.dragging) return;
       if ((k === ' ' || k === 'enter') && !onButton) { if (!$('c-main').hidden) this.main(); }
