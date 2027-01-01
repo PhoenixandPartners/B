@@ -1,0 +1,15 @@
+/* The 3D board (js/board3d.js). The page keeps its layout; the board's own drawing is hidden and a
+   picture of the solid one takes its place, with everything that must be crisp or clickable on top. */
+#board.solid { box-shadow: none; border-radius: 0; }
+#board.solid > :is(.surface, .cks, .dice) { display: none; }
+#board.solid > .cube { opacity: 0; }
+.solid-view { display: block; pointer-events: none; max-width: none; }
+.solid #stage { transform: none !important; transition: none; }
+.solid :is(#left, #right) { position: relative; z-index: 1; } .solid :is(.plate, #tools, #card) { z-index: 1; } .solid.tall #card:not(.over) { position: relative; }
+#board.solid .center { left: var(--mx, 50%); top: var(--my, 50%); }
+#board.solid #note { left: var(--mx, 50%); top: var(--my, 50%); }
+.pins { inset: 0; pointer-events: none; z-index: 5; }
+.pins > * { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.pile i { position: absolute; display: grid; place-items: center; width: max(17px, calc(var(--d) * .62)); height: max(17px, calc(var(--d) * .62)); transform: translate(-50%, -50%); border-radius: 50%; background: #111d; color: #fff; font: 800 max(12px, calc(var(--d) * .42))/1 "Hanken Grotesk", system-ui, sans-serif; }
+#board.solid .ink { pointer-events: none; }
+#board.solid .ink.air { inset: 0; width: 100%; height: 100%; }

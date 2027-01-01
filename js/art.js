@@ -1127,6 +1127,8 @@
   }
 
   const api = { BOARDS: BOARDS.map(({ key, name, blurb, set, ui, prize }) => ({ key, name, blurb, set, ui, ...(prize && { prize }) })), SETS, drawBoard, checker, checkerEdge, die, cube, table, thumb, medal, cabinet, PRIZES };
+  // The same colours, grain, stitching and patterns without the painted light, for the 3D board, which has a light of its own.
+  api.parts = { board, material, fill, point, sew, band, hinge, clouds, fade, paintBoard, piece, surface, profile, inlay, PIPS, colour: C, rgb, css, blend, lum, clamp, mix, smooth, make, FACE, NUMERAL };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else (root.BG = root.BG || {}).Art = api;
 })(typeof self !== 'undefined' ? self : globalThis);

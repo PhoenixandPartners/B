@@ -6,7 +6,7 @@
 (function (root) {
   const KEY = 'backgammon.v2.';
   const DEFAULTS = {
-    board: 'walnut', set: null, moves: 'choose', confirm: true, speed: 'normal', autoRoll: false, forced: true,
+    board: 'walnut', set: null, view: '2d', moves: 'choose', confirm: true, speed: 'normal', autoRoll: false, forced: true,
     coach: 'off', numbers: true, homeRight: true, glow: true, sound: true, volume: 0.7, buzz: true, flip: false,
     last: { mode: 'bot', level: null, length: 5, cube: true, side: 'light' },
   };

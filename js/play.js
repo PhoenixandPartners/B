@@ -20,7 +20,7 @@
       this.view = new root.BG.Board($('board'), {
         lift: (i) => this.lift(i), tap: (i) => this.tap(i), drop: (a, b) => this.go(a, b), cancel: () => this.mark(), dice: () => this.tapDice(),
       });
-      this.view.sound = this.noise = (n, v) => { Sound.play(n, v); if (S.buzz && n !== 'shake' && navigator.vibrate && this.touched) navigator.vibrate(n === 'hit' ? 18 : 7); };
+      this.view.sound = this.noise = (n, v) => { Sound.play(n, v); if (S.buzz && !/shake|rattle|die/.test(n) && navigator.vibrate && this.touched) navigator.vibrate(n === 'hit' ? 18 : 7); };
       this.view.repaint = () => {
         if (this.rev && !this.practice) return this.rev.draw(false);
         if (!this.m) return;
