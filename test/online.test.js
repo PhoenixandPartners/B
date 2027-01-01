@@ -182,6 +182,11 @@ test('a shared game that was tampered with is refused, not shown', () => {
     }
   }
   assert.ok(bad > 560, `${bad} of 600 refused`); // a few changes leave a legal game behind, which is all a record can promise
+  for (let i = 0; i < 20; i++) { // the first move is played with the opening roll, whatever its own note says
+    const rec = copy(O.packGame(finished({ games: 1 })[0])), d = rec.acts[0].slice(-2), other = d.includes('6') ? '54' : '65';
+    if (rec.acts[1][0] !== 'm') continue;
+    assert.ok(O.unpackGame(copy(rec))); rec.acts[1] = 'm' + other + rec.acts[1].slice(3); assert.equal(O.unpackGame(rec), null);
+  }
   for (const junk of [null, 5, 'x', [], {}, { v: 1 }, { v: 1, acts: [] }]) { assert.equal(O.unpackGame(junk), null); assert.equal(O.readSide(junk), null); }
 });
 
@@ -195,6 +200,14 @@ test('profiles and names from the other side are cut to size', () => {
   const book = T.blank(); T.finish(book, { won: true, kind: 2, how: 'off', cube: 1, length: 3, matchOver: true, bot: 'rosa', barHits: 0, low: null, acc: null, n: 0, luck: null }, { rating: 1700 });
   const mine = O.profile(book, { games: [{ t: 1, lvl: 'rosa', won: true, acc: 80, n: 10 }, { t: 2, lvl: 'rosa', won: false, acc: 90, n: 30 }] }, ' Ann ', 5, 6), back = O.readProfile(copy(mine), ['rosa'], T.LIST.map((x) => x.key));
   assert.deepEqual([back.nick, back.by.rosa, back.acc, back.medals.rosa, back.games], ['Ann', [1, 1], 87.5, 2, 2]);
+});
+
+test('the profile says which cups were won and played, and nobody can make up others', () => {
+  const book = T.blank(); book.cups = [{ e: 'garden', place: 1 }, { e: 'garden', place: 1, helped: 1 }, { e: 'garden', place: 3 }, { e: 'lantern', place: 2 }];
+  const back = O.readProfile(copy(O.profile(book, { games: [] }, '', 1, 1)), [], [], ['garden', 'lantern', 'grand']);
+  assert.deepEqual(back.cups, { garden: [1, 3], lantern: [0, 1] }); // a cup won with hints counts as played
+  assert.deepEqual(O.readProfile({ v: 1, cups: { garden: [-4, 1e99], lantern: 'x', moon: [1, 1] } }, [], [], ['garden', 'lantern']).cups, { garden: [0, 1e6], lantern: [0, 0] });
+  for (const cups of [null, 5, 'garden', [[1, 1]]]) assert.deepEqual(O.readProfile({ v: 1, cups }, [], [], ['garden']).cups, {});
 });
 
 // ---------------------------------------------------------------- two clients and a database
@@ -248,10 +261,10 @@ const chains = new Map();
 const note = (p) => { const c = p.room.cur; if (c && c.seed && !chains.has(c.tips[c.role])) { chains.set(c.tips[c.role], O.chain(c.seed, CHAINS)); (p.seeds = p.seeds || []).push(c.seed); } };
 
 test('two clients play whole matches, and no seed or coming link is ever shared', async () => {
-  for (const [length, cube] of [[3, true], [3, false], [1, true], [5, true]]) {
-    const w = await pairUp({ delay: slow(2) });
+  for (const [length, cube, wild] of [[3, true, 0.1], [3, false, 0.1], [1, true, 0.1], [5, true, 0.1], [1, false, 0]]) {
+    const w = await pairUp({ delay: slow(2) }); w.a.wild = w.b.wild = wild;
     await match(w, { length, cube }, () => { note(w.a); note(w.b); });
-    assert.ok(private_(w.world, [w.a, w.b]) > 10); assert.equal(w.a.seeds.length, 1);
+    assert.ok(private_(w.world, [w.a, w.b]) > (wild ? 2 : 20), 'too few writes to have looked at anything'); assert.equal(w.a.seeds.length, 1); // who resigns at once leaves only a few
     assert.deepEqual(w.a.finished, w.b.finished); assert.equal(w.a.finished.length, w.a.room.core.s.games.length);
     const h = O.headToHead(w.a.priv.d.results), k = O.headToHead(w.b.priv.d.results);
     assert.deepEqual(h.games, k.games.slice().reverse()); assert.equal(h.matches[0] + h.matches[1], length > 1 ? 1 : 0);
@@ -349,6 +362,12 @@ test('an illegal move is caught', async () => {
     const w = await midway(); while (!w.b.room.turn || w.b.room.core.waits().what !== 'move') { (w.a.room.turn ? w.a : w.b).move(); await sleep(6); }
     await until(() => w.a.room.core.waits().what === 'move'); await caught(w, 'move', w.path, (d) => { d.acts.push(pick(['mx6x6x6x6x6'.slice(0, 9), 'ma6', 'my1y2'])); });
   }
+});
+test('a move that did not get through is sent again, though nothing else happens', async () => {
+  const w = await midway(), p = w.a.room.turn ? w.a : w.b, q = p === w.a ? w.b : w.a, n = () => q.room.acts[p.room.you].length, had = n();
+  p.client.hang = 1; p.client.world.commit = () => {}; p.move(); await until(() => p.room.trouble); assert.equal(n(), had);
+  delete p.client.world.commit; p.client.hang = 0; // and nobody calls nudge()
+  await until(() => n() > had, 4000, 'the move'); await until(() => !p.room.trouble, 4000); done(w.a, w.b);
 });
 test('something that is no action at all is caught', async () => { const w = await midway(); await caught(w, 'broken', w.path, (d) => { d.acts.push('<script>'); }); });
 test('a side that has vanished is noticed', async () => { const w = await midway(); w.b.room.stop(); w.world.force(w.path, null); await until(() => w.a.room.fault, 4000); assert.equal(w.a.room.fault.why, 'gone'); done(w.a, w.b); });

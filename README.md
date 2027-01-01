@@ -5,8 +5,8 @@ dependencies, no accounts, no ads.
 
 ```
 npm run serve     # http://localhost:8080
-npm test          # rules, dice, matches, engine, lessons, trophies, review
-npm run test:browser   # plays whole games and tournaments through the real page (needs Playwright)
+npm test          # rules, dice, matches, engine, lessons, trophies, review, online play
+npm run test:browser   # plays whole games, tournaments and online matches through the real page (needs Playwright)
 ```
 
 Opening `index.html` straight from disk also works.
@@ -18,6 +18,8 @@ Opening `index.html` straight from disk also works.
   you see: the position, the dice on the table and the score.
 - **Tournaments**: three knockout cups and three leagues in which the computer
   players compete as well. See below.
+- **Play and follow one friend** online, when the game is published as a Claude
+  artifact. See below.
 - **Two players** on one screen, with an option to turn the board around.
 - **Single games, matches to 1, 3, 5, 7 or 11, and unlimited play**, with or
   without the doubling cube.
@@ -59,6 +61,48 @@ and the Crawford rule.
 `js/cup.js` holds the rules and the records (no screen), `js/cup-hall.js` plays the
 other tables, `js/cup-watch.js` shows a match on the board, `js/cup-ui.js` and
 `css/cup.css` are the screens, and `js/cup-art.js` paints the cups.
+
+## Playing and following a friend
+
+Two people open the same link. Each has their own game: settings, trophies, rating,
+tournaments and matches against the computer stay separate. **Play a friend** on the
+home screen adds the other person:
+
+- **Follow**: rating, trophies, cups, accuracy and results against each computer player
+  side by side, your games against each other, and their latest games. Any of those can
+  be watched on the board, with pause, step and speed, or reviewed.
+- **Play**: one match at a time, to 1, 3, 5, 7 or 11 points or unlimited, with or without the
+  cube. Both can close the page at any moment and go on later. There is no clock. Hints and
+  the coach are off; the review afterwards is there for both. Online games count between the
+  two of you, not for the rating or the trophies.
+- **One friend only.** No lobby and no chat. Once a friend is chosen, everybody else is
+  ignored.
+- **Sharing is off until you turn it on**, and turning it off deletes what was shared. What
+  is shared can be read by anyone the page is shared with. It never includes settings,
+  a game still going on, or anything that gives away a coming roll.
+
+Neither side can choose or foresee a roll. Each client fixes a chain of 4096 numbers at
+the start, in which every number is the SHA-256 of the next one, and shows only the
+first. For every roll both show their next number; anyone can check that it belongs to
+the chain, and the dice follow from both. Someone who could still double must say that
+they roll before the other number is given. **Menu, Dice record** checks every roll of
+the match again. Each client plays the other's moves through its own rules, and stops
+the match with a clear message if anything does not fit.
+
+`js/online.js` has the whole protocol at the top, and no screens; `js/online-play.js` is
+the board during an online match; `js/friend-ui.js` and `css/friend.css` are the pages.
+
+Each person writes only below `players/<own id>/` and reads the friend's:
+
+| Document | Content |
+|---|---|
+| `players/<id>` | Nickname, rating, trophies, cups, results, accuracy, last seen |
+| `players/<id>/games/<game>` | One finished game, dice and moves only; the latest 40 are kept |
+| `players/<id>/matches/<match>` | This player's own side of an online match, a list that only grows |
+| `data/users/<id>/online` | Private: the friend, the seed of the match going on, results |
+
+The artifact therefore needs these rules: `players` read interact, write owner;
+`players/{self}` read interact, write interact.
 
 ## The game review
 
@@ -157,13 +201,16 @@ not an oracle.
 | `js/learn.js`, `js/trophies.js`, `js/store.js`, `js/sound.js` | Lessons, trophies, saving, sound |
 | `js/odds.js`, `js/picker.js`, `js/luck.js` | Your chances against each opponent, choosing one, luck over many games |
 | `js/finale.js` | The moment after a win |
+| `js/online.js`, `js/online-play.js`, `js/friend-ui.js` | Playing and following one friend |
 | `js/app.js`, `app.css`, `sheets.css` | Screens around the board |
 | `training/` | How the network was made and measured |
 
 Everything you do is kept in this browser's local storage. When the game is
 published as a Claude artifact, it also keeps a copy in your own private part of
 that page's database, so trophies and the match in progress survive a cleared
-browser and follow you between devices. Nothing is sent anywhere else.
+browser and follow you between devices. If you turn on sharing with a friend, what is
+listed under *Playing and following a friend* is kept there too, where they can read it.
+Nothing is sent anywhere else.
 
 ## Licences
 
