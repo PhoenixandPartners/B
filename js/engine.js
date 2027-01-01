@@ -5,8 +5,8 @@
   const here = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
   const file = (name) => (here ? new URL(name, here).href : name);
   const queue = [];
-  let worker = null, onPage = false, busy = null, nextId = 1, started;
-  const ready = new Promise((resolve) => { started = resolve; });
+  let worker = null, onPage = false, busy = null, nextId = 1, started, failed;
+  const ready = new Promise((resolve, reject) => { started = resolve; failed = reject; });
 
   function send(method, args, urgent) {
     return new Promise((resolve, reject) => {
@@ -61,6 +61,7 @@
     } catch (e) {
       const waiting = queue.splice(0);
       waiting.forEach((j) => j.reject(e));
+      failed(e); // so the page can say that the computer player is missing
     }
   }
 

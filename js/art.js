@@ -14,8 +14,10 @@
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
   const make = (w, h) => {
+    w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
+    if (typeof document === 'undefined') return new OffscreenCanvas(w, h); // in js/paint-worker.js
     const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
+    c.width = w; c.height = h;
     return c;
   };
   function rng(seed) {
