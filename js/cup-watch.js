@@ -26,11 +26,12 @@
     get decides() { return true; } // the last game of what is being watched settles a match
     get done() { return this.mt.games.length > this.k; } // this game has a result
 
-    load(k) { // one game of the match, from its first roll
-      const ui = this.ui, t = k === this.mt.games.length && this.mt.won === null ? ui.hall.table(this.mt.id) : null, q = t ? null : C.replay(ui.c, this.mt, k), src = t ? t.m.s : q && q.m.s;
+    record(k) { try { return C.replay(this.ui.c, this.mt, k); } catch (_) { return null; } } // null: too old, or it cannot be read
+    load(k) { // one game of the match, from its first roll. False, and nothing changes, if there is no record of it
+      const ui = this.ui, t = k === this.mt.games.length && this.mt.won === null ? ui.hall.table(this.mt.id) : null, q = t ? null : this.record(k), src = t ? t.m.s : q && q.m.s;
+      if (!src) return false;
       this.k = k; this.i = 0; this.tok++; this.counted = false; this.rush = false;
       ui.hall.watched = t ? this.mt.id : null;
-      if (!src) return false;
       const at = C.seats(this.mt), score = [0, 0];
       for (const g of this.mt.games.slice(0, k)) { const w = at.indexOf(g.w); score[w] = Math.min(this.mt.n, score[w] + g.pts); }
       this.log = src.log; this.crawford = src.crawford;
@@ -70,9 +71,11 @@
         this.finish();
         await this.rest(2600); if (!live()) return;
         if (!this.ahead) { this.on = false; this.say(); return; }
-        this.load(this.k + 1); return this.run();
+        if (this.onward()) return this.run();
+        this.on = false; this.say(); return;
       }
     }
+    onward() { for (let k = this.k + 1; k < this.mt.games.length || (k === this.mt.games.length && this.mt.won === null); k++) if (this.load(k)) return true; return false; } // past any game that cannot be shown
     get ahead() { return this.k + 1 < this.mt.games.length || (this.k + 1 === this.mt.games.length && this.mt.won === null); } // is there another game to go to?
     wait(on) { const d = $('cw-dots'); if (d) d.hidden = !on; }
     async show(e, live) { // one entry of the record, with the dice and checkers moving
@@ -124,15 +127,16 @@
         const first = this.i < 2 && this.k > 0;
         let i = this.i - 1; while (i > 1 && this.log[i - 1].t !== 'move') i--;
         this.on = false;
-        if (first ? !this.load(this.k - 1) : !this.load(this.k)) this.load(this.k); // a very old game may have kept only its result
-        this.i = first ? this.log.length : Math.max(0, Math.min(i, this.log.length));
+        const back = first && this.load(this.k - 1); // a very old game may have kept only its result
+        if (!back) this.load(this.k);
+        this.i = back ? this.log.length : Math.max(0, Math.min(i, this.log.length));
         return this.start();
       }
       if (a === 'next') { // one turn, moving, then wait
         this.on = false; this.start();
         const tok = this.tok, live = () => tok === this.tok && this.play.rev === this;
         if (this.i < this.log.length) { this.show(this.log[this.i], live).then(() => { if (live()) this.say(); }); return; }
-        if (this.done) { if (!this.counted) return this.finish(); if (this.ahead) { this.load(this.k + 1); } return; }
+        if (this.done) { if (!this.counted) return this.finish(); if (this.ahead) this.onward(); return; }
         const t = this.ui.hall.table(this.mt.id); if (t) t.want = true;
         this.wait(true); return void this.soon(live);
       }
