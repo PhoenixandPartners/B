@@ -33,7 +33,7 @@ const hands = (view) => { // before the page's own scripts: no waiting, and a ha
     if (p.L.offer) { document.querySelector(`#card [data-do=far-${!hold && (x < 0.6 || calm) ? 'y' : 'n'}]`).click(); return 'answered the offer'; }
     if (resign && !s.steps.length && r.core.can(r.you, 'g1')) { const k = 1; BG.Friend.resign(k); return `offered ${k}`; }
     if (s.phase === 'double') { if (hold || x < (calm ? 1 : 0.75)) { p.main(); return 'took'; } p.alt(); return 'dropped'; }
-    if (s.phase === 'roll') { if (p.m.canDouble() && !calm && ((turn && s.cube === 1) || x < (s.cube === 1 ? 0.12 : 0.02))) { p.alt(); return 'doubled'; } p.main(); return 'rolled'; }
+    if (s.phase === 'roll') { if (p.m.canDouble() && !calm && ((turn && s.cube === 1) || x < (s.cube === 1 ? 0.12 : 0.02))) { p.sure = true; p.alt(); return 'doubled'; } p.main(); return 'rolled'; }
     if (p.m.canFinishTurn()) { p.main(); return 'done'; }
     if (half) { const l = p.m.legal()[0]; await p.go(l.from, l.to); return 'half'; }
     const run = p.run, m = (await BG.Engine.urgent('rank', p.m.board, s.turn, s.dice[0], s.dice[1], p.m.ctx(), { plies: 0, keep: 1 }))[0];

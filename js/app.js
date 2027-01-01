@@ -224,7 +224,7 @@
     boards() {
       this.open('Boards', `${this.views()}<div><span class="lab">Board</span><div class="looks">${Art.BOARDS.map((b) => { const lock = b.prize && won(b.prize) < 3; return `<button data-board="${b.key}" aria-pressed="${b.key === S.board}" ${lock ? `class="lock" data-why="Win a match to 7 against ${esc(this.level(b.prize).name)}, without hints, to win this board."` : ''}><canvas></canvas>${lock ? icon('lock') : ''}${esc(b.name)}</button>`; }).join('')}</div></div>
         <div><span class="lab">Checkers</span><div class="looks sets"><button data-set="" aria-pressed="${!S.set}"><canvas></canvas>Matched</button>${Art.SETS.map((x) => `<button data-set="${x.key}" aria-pressed="${x.key === S.set}"><canvas></canvas>${esc(x.name)}</button>`).join('')}</div></div>
-        ${Art.PRIZES ? `<div><span class="lab">Prizes, won from opponents</span><div class="looks sets">${Art.PRIZES.map((x) => { const lock = won(x.from) < 2; return `<button data-set="${x.key}" aria-pressed="${x.key === S.set}" ${lock ? `class="lock" data-why="Win a match to 3 or longer against ${esc(this.level(x.from).name)}, without hints, and these are yours."` : ''}><canvas></canvas>${lock ? icon('lock') : ''}${esc(x.name)}</button>`; }).join('')}</div></div>` : ''}<p id="why" class="dim" role="status"></p>`, '<button class="btn pri fill" data-go="close">Done</button>', true);
+        ${Art.PRIZES ? `<div><span class="lab">Prizes, won from opponents</span><div class="looks sets">${Art.PRIZES.map((x) => { const lock = won(x.from) < 2; return `<button data-set="${x.key}" aria-pressed="${x.key === S.set}" ${lock ? `class="lock" data-why="Win a match to 3 or longer against ${esc(this.level(x.from).name)}, without hints, and these are yours."` : ''}><canvas></canvas>${lock ? icon('lock') : ''}${esc(x.name)}</button>`; }).join('')}</div></div>` : ''}`, '<button class="btn pri fill" data-go="close">Done</button>', true);
       this.paintLooks();
     },
     views() { return `<fieldset><legend>View</legend><div class="pick">${[['2d', 'Flat'], ['3d', '3D']].map(([v, n]) => `<label><input type="radio" name="s-view" data-s="view" value="${v}" ${S.view === v ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></fieldset>`; },
@@ -298,7 +298,7 @@
       if (s.phase !== 'double' && !R.offCount(p.m.board, me)) { const o = await Engine.urgent('evaluate', p.m.board, me).catch(() => null); if (o && o[3] > 0.5) kind = 2; }
       this.giveUp = kind;
       const pts = s.jacoby && !s.length && s.cube === 1 ? 1 : kind * s.cube;
-      this.open('Resign?', `<p>${esc(p.name(1 - me))} ${p.name(1 - me) === 'You' ? 'win' : 'wins'} ${plural(pts, 'point')}${kind === 2 && pts > 1 ? ', because this game is most likely a gammon' : ''}.</p>`, '<button class="btn fill" data-go="close">Keep playing</button><button class="btn pri fill" data-go="resign-yes">Resign</button>');
+      this.open('Resign?', `<p>${esc(p.name(1 - me))} ${p.name(1 - me) === 'You' ? 'win' : 'wins'} ${plural(pts, 'point')}${kind === 2 && pts > 1 ? ', because this game is most likely a gammon' : ''}.</p>`, '<button class="btn fill" data-go="resign-yes">Resign</button><button class="btn pri fill" data-go="close">Keep playing</button>');
     },
 
     // ---- after a game
@@ -311,12 +311,12 @@
       if (!r || s.phase !== 'over' || p.rev) return;
       const w = p.name(r.winner), loser = p.name(1 - r.winner), me = p.view.viewer, n = s.length;
       const how = r.how === 'drop' ? `${loser} dropped the double.` : r.how === 'resign' ? `${loser} resigned.` : r.matchOver && r.kind > 1 ? `It ended with ${KIND[r.kind]}.` : '';
-      const pts = `${plural(r.points, 'point')}${r.cube > 1 && r.kind > 1 && !r.jacobyCut ? ` (${r.kind} × cube at ${r.cube})` : r.cube > 1 ? ` (cube at ${r.cube})` : ''}`;
+      const pts = n === 1 ? '' : `${plural(r.points, 'point')}${r.cube > 1 && r.kind > 1 && !r.jacobyCut ? ` (${r.kind} × cube at ${r.cube})` : r.cube > 1 ? ` (cube at ${r.cube})` : ''}`;
       const side = (q) => `<li><i class="chip" style="--chip:var(--face${q})"></i><span>${esc(p.name(q))}</span>${n ? `<span class="pts" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i${i < s.score[q] ? ' class="f"' : ''}></i>`).join('')}</span>` : ''}<b>${s.score[q]}</b></li>`;
       const need = !n ? `Unlimited play, after ${plural(s.games.length, 'game')}.` : r.matchOver ? `That is the match, first to ${n}.` : `First to ${n}. ${[me, 1 - me].map((q, i) => `${p.name(q)}${i ? '' : p.name(q) === 'You' ? ' need' : ' needs'} ${n - s.score[q]}`).join(', ')}.`;
-      this.open(this.headline(s), `<p>${esc(how)} ${esc(w)} ${w === 'You' ? 'take' : 'takes'} ${pts}.${r.jacobyCut ? ' Gammons count once in unlimited play until the cube has been turned.' : ''}</p>
-        <div><ul class="tally">${side(me)}${side(1 - me)}</ul><p class="dim">${esc(need)}</p></div>
-        <div><div id="perf" class="nums"></div><p id="perf-note"></p></div>${s.cup && r.matchOver ? `<p><b>${esc(Cups.after(s))}</b></p>` : ''}${this.another(s)}<div id="won"></div>`,
+      this.open(this.headline(s), `<p>${esc(how)}${pts ? ` ${esc(w)} ${w === 'You' ? 'take' : 'takes'} ${pts}.` : ''}${r.jacobyCut ? ' Gammons count once in unlimited play until the cube has been turned.' : ''}${s.cup && r.matchOver ? ` <b>${esc(Cups.after(s))}</b>` : ''}</p>
+        <div><ul class="tally">${side(me)}${side(1 - me)}</ul><p class="dim">${esc(need)} <span id="rate"></span></p></div><div id="won"></div>
+        <div><div id="perf" class="nums"></div><p id="perf-note"></p></div>${this.another(s)}`,
       `<button class="btn fill quiet" data-go="home">Home</button><button class="btn fill" data-go="review">Game review</button><button class="btn pri fill" data-go="next">${!r.matchOver ? 'Next game' : s.cup ? 'To the tournament' : 'Rematch'}</button>`);
       this.showAward();
       this.perf();
@@ -367,8 +367,9 @@
       if (a.medal) items.push(`<li>${medal(a.medal.bot, 64, a.medal.tier)}<div><b>${esc(who.name)}, ${a.medal.tier}</b><small>${a.medal.tier === 'bronze' ? 'You beat them in a game' : a.medal.tier === 'silver' ? 'You beat them in a match' : 'You beat them in a long match'}</small></div></li>`);
       if (prize) items.push(`<li><canvas data-pair="${prize.key}" style="width:84px;height:52px"></canvas><div><b>You won ${esc(prize.name)}</b><button class="btn slim" data-use="${prize.key}">Play with them</button></div></li>`);
       for (const x of a.fresh) items.push(`<li>${medal(x.key, 64, x.tier)}<div><b>${esc(x.name)}</b><small>${esc(x.how)}</small></div></li>`);
-      const rate = s.helped && a.rating === null ? '<p class="dim">You used hints, so your rating stays as it was.</p>' : a.rating !== null && a.rating !== undefined ? `<p>Your rating is now <b>${Math.round(Store.book.rating)}</b> (${a.rating >= 0 ? '+' : '−'}${Math.abs(a.rating).toFixed(1)}).</p>` : '';
-      box.innerHTML = `${items.length ? `<span class="lab">${items.length > 1 ? 'New trophies' : 'New trophy'}</span><ul class="won">${items.join('')}</ul>` : ''}${rate}`;
+      const rate = s.helped && a.rating === null ? 'You used hints, so your rating stays as it was.' : a.rating !== null && a.rating !== undefined ? `Your rating is now <b>${Math.round(Store.book.rating)}</b> (${a.rating >= 0 ? '+' : '−'}${Math.abs(a.rating).toFixed(1)}).` : '';
+      $('rate').innerHTML = rate;
+      box.innerHTML = items.length ? `<span class="lab">${items.length > 1 ? 'New trophies' : 'New trophy'}</span><ul class="won">${items.join('')}</ul>` : '';
       paintMedals(box); box.querySelectorAll('[data-pair]').forEach((c) => this.pair(c, c.dataset.pair));
       this.more();
       if (items.length && s.result.cheer !== items.length) { s.result.cheer = items.length; setTimeout(() => Sound.play('win', 0.6), 700); }
@@ -493,7 +494,7 @@
       document.fonts && document.fonts.ready.then(() => this.fit());
       document.addEventListener('click', (e) => {
         const b = e.target.closest('[data-go]'); if (b) return this.go(b.dataset.go, b);
-        const no = e.target.closest('.lock'); if (no) { $('why').textContent = no.dataset.why; $('why').scrollIntoView({ block: 'nearest' }); return; }
+        const no = e.target.closest('.lock'); if (no) return this.say('Not won yet', no.dataset.why);
         const bd = e.target.closest('[data-board]'), st = e.target.closest('[data-set]');
         if (bd) { Store.set('board', bd.dataset.board); Sound.play('tick'); this.look(); sheet.querySelectorAll('[data-board]').forEach((x) => x.setAttribute('aria-pressed', x === bd)); this.paintSets(); }
         if (st) { Store.set('set', st.dataset.set || null); Sound.play('place'); this.look(false); sheet.querySelectorAll('[data-set]').forEach((x) => x.setAttribute('aria-pressed', x === st)); this.paintLooks(); }

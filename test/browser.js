@@ -40,7 +40,7 @@ async function play(base, w, h, touch) {
       if (Math.random() < 0.35) { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move((x + x2) / 2, (y + y2) / 2, { steps: 3 }); await page.mouse.move(x2, y2, { steps: 3 }); await page.mouse.up(); } else { await page.mouse.click(x, y); if (await page.evaluate(() => BG.App.play.sel !== null)) await page.mouse.click(x2, y2); }
       moves++;
     } else if (s.undo && Math.random() < 0.08) await page.click('#c-undo');
-    else if (s.alt === 'Double' && Math.random() < 0.05) await page.click('#c-alt');
+    else if (s.alt === 'Sure?' || (s.alt === 'Double' && Math.random() < 0.05)) await page.click('#c-alt'); // asked once more before a double is offered
     else if (s.main && !s.busy) await page.click(s.main.trim() === 'Take' && Math.random() < 0.3 ? '#c-alt' : '#c-main', { timeout: 2000 }).catch(() => {});
     await page.waitForTimeout(20);
   }

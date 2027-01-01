@@ -255,7 +255,7 @@
     if (L.deep >= 3 && !R.allHome(b, p)) F.push(['deep', 1.5, `${cap(num(L.deep))} of ${V.own} checkers are out of play on the 1 and 2 points.`]);
     if (next && gap < 0.004 && e.cls !== 'excellent' && e.cls !== 'good') F.push(['equal', 3, `${alt} was just as good.`]);
     else if (next && gap >= 0.02 && e.err < LIMITS.best) F.push(['next', gap >= 0.08 ? 3.4 : 1.8, `The next best, ${alt}, costs ${gap.toFixed(2)}.`]);
-    if (gammon(a, r) >= 0.3) F.push(['gammon', 3, `It wins a gammon ${pc(gammon(a, r))} of the time.`]);
+    if (gammon(a, r) >= 0.3 && counts(r, p)) F.push(['gammon', 3, `It wins a gammon ${pc(gammon(a, r))} of the time.`]);
     if (Math.abs(L.lead) >= 10) F.push(['lead', 2, `${V.I} ${V.v('are', 'is')} now ${Math.abs(L.lead)} pips ${L.lead > 0 ? 'ahead' : 'behind'} in the race.`]);
     return F;
   }
@@ -333,22 +333,28 @@
       if (T.wall >= 4 && T.wall > L.wall && !extra.some((d) => d.k.startsWith('wall'))) F.push([4.6, `The wall stays ${num(T.wall)} points long; this cuts it to ${num(L.wall)}.`]);
       if (deep >= 0) F.push([4.4, `${it} puts a checker deep on ${point(deep, V)}, where it does no more work.`]);
       if (T.off > L.off) F.push([3.8, `${it} takes ${L.off > R.offCount(b, p) ? `only ${num(L.off - R.offCount(b, p))}` : 'none'} off${alone ? `, ${move} takes ${num(T.off - R.offCount(b, p))}` : ''}.`]);
-      if (T.shots - L.shots >= 5) F.push([4, `${it} is safer, with ${L.shots} rolls that hit against ${T.shots}, but ${lead ? 'the risk is worth taking' : `${move} is worth the risk`} here.`]);
+      if (T.shots - L.shots >= 5) F.push([4, `${it} is safer, with ${plural(L.shots, 'roll')} that hit against ${T.shots}, but ${lead ? 'the risk is worth taking' : `${move} is worth the risk`} here.`]);
       if (L.stack >= 6 && L.stack > T.stack) F.push([3, `${it} piles ${L.stack} checkers on one point, where they do little.`]);
     }
     const g = best.g - gammon(a, r), it2 = lead ? 'It' : move;
-    if (g >= 0.04) F.push([3.5, `${it2} wins a gammon ${pc(best.g)} of the time, this ${pc(best.g - g)}.`]);
+    if (g >= 0.04 && counts(r, p)) F.push([3.5, `${it2} wins a gammon ${pc(best.g)} of the time, this ${pc(best.g - g)}.`]);
+    const lost = a.lg !== undefined ? a.lg : (played(a, r) || {}).lg, risk = counts(r, 1 - p), saved = !risk || best.lg === undefined || lost === undefined ? 0 : lost - best.lg, mostly = 2 * (best.w - a.w) + Math.max(0, g) < e.err / 2; // little of the cost is in games won: it is in gammons lost
+    if (saved >= 0.04) F.push([mostly ? 7 : 3.4, `${it2} loses a gammon ${pc(best.lg)} of the time, this ${pc(lost)}.`]);
+    else if (risk && mostly && saved === 0 && e.err >= LIMITS.good && best.lg === undefined) F.push([6.5, `${it2} loses fewer gammons, and that is where most of the difference is.`]);
     if (Math.round(best.w * 100) > Math.round(a.w * 100)) F.push([2, `${it2} wins ${pc(best.w)} of the time, this ${pc(a.w)}.`]);
     if (!race && (!F.length || F[0][0] < 3)) { // nothing plain to point at: see which play leaves more to work with
       const n = builds(unpack(r.e), p), m = builds(after(b, p, best.s), p);
       if (m - n >= 5) F.push([3.2, `${it2} leaves ${m} of 36 rolls that make a new point next turn, this ${n}.`]);
     }
     F.sort((x, y) => y[0] - x[0]);
-    F.slice(0, lead ? 1 : 2).forEach((f, k) => out.push(k && f[1].startsWith(`${it} `) ? `It also ${f[1].slice(it.length + 1)}` : f[1]));
-    if (!out.length) out.push(`${move} is worth ${gone} points more${best.w < a.w ? ', mostly by losing fewer gammons' : ''}.`);
+    F.slice(0, lead ? 1 : 2).forEach((f, k) => out.push(k && f[1].startsWith(`${it} `) ? `It also ${f[1].slice(it.length + 1)}` : k && f[1].startsWith(`${move} `) && out[out.length - 1].startsWith(`${move} `) ? `It also ${f[1].slice(move.length + 1)}` : f[1]));
+    if (!out.length) out.push(`${move} is worth ${gone} points more${best.w < a.w && risk ? ', mostly by losing fewer gammons' : ''}.`);
     return out;
   }
-  function gammon(a, r) { if (a.g !== undefined) return a.g; const x = unpack(r.e), t = a.top.find((q) => same(after(unpack(r.b), r.p, q.s), x)); return t ? t.g : 1; }
+  // Whether a gammon would bring side `q` anything: not if a plain win already ends the match, nor in unlimited play before the cube is turned.
+  const counts = (r, q) => { const c = r.c; return !c || !c.away || (c.length ? c.away[q] > c.cube : !(c.jacoby && c.owner < 0 && c.cube === 1)); };
+  function played(a, r) { const x = unpack(r.e); return a.top.find((q) => same(after(unpack(r.b), r.p, q.s), x)); } // the move played, if it is among the best few
+  function gammon(a, r) { if (a.g !== undefined) return a.g; const t = played(a, r); return t ? t.g : 1; }
 
   // The comments of one game, each a list of sentences, the most telling first. Each is made when it is asked for and then kept, and
   // knows what the few before it said.
@@ -426,7 +432,7 @@
       const k = e.kind === 'move' ? compare(e).k : { double: 'early', nodouble: 'late' }[e.kind] || e.kind, t = by[k] = by[k] || { k, n: 0, cost: 0, worst: e };
       t.n++; t.cost += e.err; if (e.err > t.worst.err) t.worst = e;
     }
-    return { loss, list: Object.values(by).filter((t) => THEMES[t.k] && t.cost >= 0.05 && t.cost >= loss * 0.2).sort((x, y) => y.cost - x.cost).slice(0, 2).map((t) => ({ k: t.k, n: t.n, cost: t.cost, i: t.worst.i, title: THEMES[t.k][0], text: THEMES[t.k][1](V, times(t.n)) })) };
+    return { loss, n: all.filter((e) => e.err >= LIMITS.good).length, worst: all.reduce((w, e) => (!w || e.err > w.err ? e : w), null), list: Object.values(by).filter((t) => THEMES[t.k] && t.cost >= 0.05 && t.cost >= loss * 0.2).sort((x, y) => y.cost - x.cost).slice(0, 2).map((t) => ({ k: t.k, n: t.n, cost: t.cost, i: t.worst.i, title: THEMES[t.k][0], text: THEMES[t.k][1](V, times(t.n)) })) };
   }
 
   // ---- how the game went
@@ -444,9 +450,10 @@
   }
   // How it ended and what it was worth.
   function ending(s, name) {
-    const r = s.result, L = name(1 - r.winner), you = L === 'You', W = name(r.winner), pts = plural(r.points, 'point'), at = s.length && s.score ? `${s.score[r.winner]}–${s.score[1 - r.winner]}` : '';
-    const how = r.how === 'drop' ? `${L} dropped the double: ${pts}.` : r.how === 'resign' ? `${L} resigned: ${pts}.` : `${cap(pts)}${r.kind === 2 ? ', with a gammon' : r.kind === 3 ? ', with a backgammon' : ''}.`;
-    return `${how}${!at ? '' : r.matchOver ? ` ${W} ${W === 'You' ? 'win' : 'wins'} the match ${at}.` : ` ${at} to ${W === 'You' ? 'you' : you ? 'them' : W} in a match to ${s.length}.`}`;
+    const r = s.result, L = name(1 - r.winner), you = L === 'You', W = name(r.winner), pts = plural(r.points, 'point'), a = s.score ? s.score[r.winner] : 0, b = s.score ? s.score[1 - r.winner] : 0, at = s.length && s.score ? `${Math.max(a, b)}–${Math.min(a, b)}` : '';
+    const lead = a > b ? ` ${at} to ${W === 'You' ? 'you' : you ? 'them' : W}` : a < b ? ` ${L} ${you ? 'lead' : 'leads'} ${at}` : ` ${at}`;
+    const how = s.length === 1 ? (r.how === 'resign' ? `${L} resigned.` : r.kind > 1 ? `It ended with a ${r.kind === 2 ? 'gammon' : 'backgammon'}.` : 'One game, to one point.') : r.how === 'drop' ? `${L} dropped the double: ${pts}.` : r.how === 'resign' ? `${L} resigned: ${pts}.` : `${cap(pts)}${r.kind === 2 ? ', with a gammon' : r.kind === 3 ? ', with a backgammon' : ''}.`;
+    return `${how}${!at ? '' : r.matchOver ? ` ${W} ${W === 'You' ? 'win' : 'wins'} the match ${at}.` : `${lead} in a match to ${s.length}.`}`;
   }
   // How much the side that gave up still had, if it was worth telling: null or a chance.
   function left(s, rep) { const e = s.result.how === 'resign' && [...rep.events].reverse().find((x) => x.w !== null), w = e ? (s.result.winner === rep.me ? 1 - e.w : e.w) : 0; return w >= 0.1 ? w : null; }
@@ -460,7 +467,7 @@
     return `Neither the dice nor the moves were on ${W === 'You' ? 'your' : `${poss(W)}`} side: the game was given up early.`;
   }
 
-  const api = { CLASSES, LIMITS, events, report, accuracy, worth, explain, narrator, compare, lessons, nudge, choices, verdictOn, perGame, verdict, ending, shares, left, shots, covers, look, byLoss, like };
+  const api = { CLASSES, LIMITS, counts, events, report, accuracy, worth, explain, narrator, compare, lessons, nudge, choices, verdictOn, perGame, verdict, ending, shares, left, shots, covers, look, byLoss, like };
   if (node) module.exports = api;
   else (root.BG = root.BG || {}).Review = api;
 })(typeof self !== 'undefined' ? self : globalThis);

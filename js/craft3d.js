@@ -250,14 +250,14 @@
     }
     return c;
   }
-  function cubeSkin(values, cell = 128) {
+  function cubeSkin(values, top, cell = 128) { // the face that counts in full ink, the others worn: two numbers can be seen at once
     const c = make(cell * 3, cell * 2), x = c.getContext('2d'), m = P.piece('ivory', 0);
     values.forEach((v, f) => {
       const ox = (f % 3) * cell, oy = f > 2 ? cell : 0, t = String(v), fs = cell * [0.8, 0.68, 0.48, 0.38][Math.min(t.length, 4) - 1];
       blank(x, m, cell, ox, oy);
       x.font = `700 ${fs}px ${P.NUMERAL}`; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
       const q = x.measureText(t), px = ox + cell / 2 + ((q.actualBoundingBoxLeft || 0) - (q.actualBoundingBoxRight || 0)) / 2, py = oy + cell / 2 + ((q.actualBoundingBoxAscent || fs * 0.68) - (q.actualBoundingBoxDescent || 0)) / 2;
-      x.fillStyle = 'rgba(30,10,0,.35)'; x.fillText(t, px - 1, py - 1.2); x.fillStyle = '#5a1015'; x.fillText(t, px, py);
+      x.globalAlpha = f === top ? 1 : 0.24; x.fillStyle = 'rgba(30,10,0,.35)'; x.fillText(t, px - 1, py - 1.2); x.fillStyle = '#5a1015'; x.fillText(t, px, py); x.globalAlpha = 1;
     });
     return c;
   }

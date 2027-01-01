@@ -17,7 +17,7 @@
       play.note(''); play.cardHtml = null;
       ui.app.screen = 'play'; ui.app.el.dataset.screen = 'play'; ui.app.el.classList.add('watching');
       v.viewer = 0; v.mover = 0; v.setSides([0, 1]); v.sound = play.noise; v.hot.classList.remove('live'); v.focusable(0, []);
-      this.load(k); ui.app.fit();
+      this.load(k); play.center(); ui.app.fit(); // the buttons of the player's own game go away with it
       this.toggle(true);
     }
     get names() { return C.seats(this.mt).map((i) => this.ui.name(i)); }
@@ -34,7 +34,8 @@
       const at = C.seats(this.mt), score = [0, 0];
       for (const g of this.mt.games.slice(0, k)) { const w = at.indexOf(g.w); score[w] = Math.min(this.mt.n, score[w] + g.pts); }
       this.log = src.log; this.crawford = src.crawford;
-      const m = this.play.m = new Match({ saved: { ...src, score, levels: at.map((i) => ui.c.players[i].k), mode: 'two' } });
+      const m = this.play.m = new Match( // its own copy: nothing done here may reach the game itself
+        { saved: { ...src, log: src.log.slice(), rolls: src.rolls.slice(), score, levels: at.map((i) => ui.c.players[i].k), mode: 'two' } });
       ui.app.avatar(m.s);
       this.start();
       return true;

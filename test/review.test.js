@@ -203,3 +203,25 @@ test('two choices worth the same: the one made counts as right, and the words ag
   assert.equal(V.choices(early)[0].t, 'Roll on');
   assert.equal(V.verdictOn(early), 'Too good to double');
 });
+
+test('a move that only loses more gammons says so, and only where gammons count', () => {
+  const at = (c) => { const r = record(start, 0, [3, 1], runner, [[point5, -0.9], [runner, -1.17]], { w: 0.004, lg: 0.62 }); r.a.top.forEach((t, i) => Object.assign(t, { w: 0.004, g: 0, lg: i ? 0.62 : 0.35 })); r.c = { cube: 1, owner: -1, ...c }; return V.explain(after(r), name); };
+  assert.match(at({ length: 5, away: [3, 4] }), /loses a gammon 35% of the time, this 62%/);
+  assert.match(at({ length: 0, away: [0, 0], cube: 2, owner: 0 }), /loses a gammon 35%/);
+  assert.doesNotMatch(at({ length: 5, away: [3, 1] }), /gammon/); // the other side needs one point only
+  assert.doesNotMatch(at({ length: 1, away: [1, 1] }), /gammon/);
+  assert.doesNotMatch(at({ length: 0, away: [0, 0], jacoby: true }), /gammon/); // unlimited play, cube not turned
+});
+
+test('the score after a game names whoever leads', () => {
+  const s = game([quiet]), end = (score, length = 5, kind = 1) => V.ending({ ...s, length, score, result: { winner: 0, kind, points: kind, how: 'off', matchOver: length === 1 } }, name);
+  assert.equal(end([2, 1]), '1 point. 2–1 to you in a match to 5.');
+  assert.equal(end([1, 2]), '1 point. Zara leads 2–1 in a match to 5.');
+  assert.equal(end([2, 2]), '1 point. 2–2 in a match to 5.');
+  assert.equal(end([1, 0], 1, 3), 'It ended with a backgammon. You win the match 1–0.');
+});
+
+test('mistakes of many kinds are counted, with the costliest named', () => {
+  const ev = [0.05, 0.3, 0.1].map((loss) => record(start, 0, [3, 1], runner, [[point5, 0.1], [runner, 0.1 - loss]])), rep = V.report(game([quiet, quiet, ...ev]), 0), L = V.lessons(rep, 0, name);
+  assert.equal(L.n, 3); assert.equal(L.worst.i, 3); assert.ok(Math.abs(L.loss - 0.45) < 1e-9);
+});

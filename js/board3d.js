@@ -411,7 +411,8 @@
       const c = this.cubeState, g = this.g;
       if (!g || !this.gl) return;
       const v = c.value === 1 ? 64 : c.value, faces = SHOWN.includes(v) ? SHOWN : [v, v / 2, v / 4, v / 8, v / 16, 64].map(Math.round);
-      const box = this.made('cube', faces.join(), (own) => { const m = own(new T.Mesh(own(K.blockShape(K.CUBE, 0.11)), own(new T.MeshStandardMaterial({ map: own(K.skin(K.cubeSkin(faces))), roughness: 0.45, envMapIntensity: 0.85 })))); m.castShadow = m.receiveShadow = true; this.scene.add(m); return m; });
+      const box = this.made('cube', faces.join(), (own) => { const m = own(new T.Mesh(own(K.blockShape(K.CUBE, 0.11)), own(new T.MeshStandardMaterial({ roughness: 0.45, envMapIntensity: 0.85 })))); m.skins = {}; m.own = own; m.castShadow = m.receiveShadow = true; this.scene.add(m); return m; });
+      const skin = box.skins[v] || (box.skins[v] = box.own(K.skin(K.cubeSkin(faces, faces.indexOf(v))))); if (box.material.map !== skin) { box.material.needsUpdate = !box.material.map; box.material.map = skin; }
       box.visible = !!c.show; if (!c.show) { box.at = null; this.wake(); return; }
       const mine = c.owner === this.viewer, px = this.cubePx * (c.offer ? 1.5 : 1), X = (x) => x - g.w / 2, end = g.left.h / 2 - px / 2 - g.cw * 0.12, tray = g.cubeTray;
       const at = c.offer ? { x: X(g.left.x + g.left.w * 0.5), z: 0, y: 0 } : tray ? { x: X(tray.x + tray.w / 2), z: c.owner < 0 ? 0 : mine ? end : -end, y: 0 } : c.owner < 0 ? { ...this.cubeLies(), y: 0 } : { x: X(g.cx), z: mine ? end : -end, y: this.seat.size.rail };

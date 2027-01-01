@@ -8,7 +8,7 @@
   const DEFAULTS = {
     board: 'walnut', set: null, view: '2d', moves: 'choose', confirm: true, speed: 'normal', autoRoll: false, forced: true,
     coach: 'off', numbers: true, homeRight: true, glow: true, sound: true, volume: 0.7, buzz: true, flip: false,
-    last: { mode: 'bot', level: null, length: 5, cube: true, side: 'light' },
+    last: { mode: 'bot', level: null, length: 5, cube: false, side: 'light' },
   };
   const get = (k) => { try { return JSON.parse(localStorage.getItem(KEY + k)); } catch (_) { return null; } };
   const put = (k, v) => { try { if (v === null) localStorage.removeItem(KEY + k); else localStorage.setItem(KEY + k, JSON.stringify(v)); return true; } catch (_) { return false; } };

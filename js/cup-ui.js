@@ -216,10 +216,10 @@
       box.onscroll = mark; this.toRound(this.see); mark();
     },
     league() {
-      const c = this.c, box = $('cu-league'), n = C.roundsOf(c), rows = C.table(c);
+      const c = this.c, box = $('cu-league'), n = C.roundsOf(c), rows = C.table(c), played = c.matches.some((m) => m.won !== null); // no medals before anything is won
       if (!box) return;
       const form = (t) => Array.from({ length: n }, (_, r) => `<i class="${t.form[r] === undefined ? (r === c.round ? 'now' : '') : t.form[r] ? 'w' : 'l'}"></i>`).join('');
-      box.innerHTML = `<div class="cu-tablebox"><table class="cu-table"><thead><tr><th></th><th scope="col">Player</th><th scope="col" class="f">Rounds</th><th scope="col" class="r">Won</th><th scope="col" class="r">Points</th></tr></thead><tbody>${rows.map((t, i) => `<tr class="${t.i === 0 ? 'me' : ''}"><td><i class="pos p${i + 1}">${i + 1}</i></td><th scope="row">${this.token(t.i, 30)}<span>${esc(this.name(t.i))}</span></th><td class="f" aria-label="${t.won} won, ${t.lost} lost">${form(t)}</td><td class="r"><b>${t.won}</b><span class="of">/${t.played}</span></td><td class="r">${t.diff > 0 ? '+' : t.diff < 0 ? '−' : ''}${Math.abs(t.diff)}</td></tr>`).join('')}</tbody></table><p class="cu-tie">Points are those won minus those lost. Level on wins: the better points difference, then the match between them.</p></div>
+      box.innerHTML = `<div class="cu-tablebox"><table class="cu-table"><thead><tr><th></th><th scope="col">Player</th><th scope="col" class="f">Rounds</th><th scope="col" class="r">Won</th><th scope="col" class="r">Points</th></tr></thead><tbody>${rows.map((t, i) => `<tr class="${t.i === 0 ? 'me' : ''}"><td><i class="pos ${played ? `p${i + 1}` : ''}">${i + 1}</i></td><th scope="row">${this.token(t.i, 30)}<span>${esc(this.name(t.i))}</span></th><td class="f" aria-label="${t.won} won, ${t.lost} lost">${form(t)}</td><td class="r"><b>${t.won}</b><span class="of">/${t.played}</span></td><td class="r">${t.diff > 0 ? '+' : t.diff < 0 ? '−' : ''}${Math.abs(t.diff)}</td></tr>`).join('')}</tbody></table><p class="cu-tie">Points are those won minus those lost. Level on wins: the better points difference, then the match between them.</p></div>
         <div class="cu-fix"><nav class="cu-tabs" aria-label="Rounds">${Array.from({ length: n }, (_, r) => `<button data-go="cup-tab" data-r="${r}" aria-current="${r === this.see}">${r === c.round ? 'Round ' : ''}${r + 1}</button>`).join('')}</nav><div class="cu-slips">${C.inRound(c, this.see).map((m) => this.cell(m)).join('')}</div></div>`;
       this.app.paintMedals(box);
     },
@@ -278,7 +278,7 @@
     giveUp(sure) {
       const c = this.c, m = c && C.mineIn(c);
       if (!m || m.won !== null) return;
-      if (!sure) return this.app.open('Give up this match?', `<p>${esc(this.name(C.other(m, 0)))} wins the match, and it counts for your rating like any other loss. The tournament goes on.</p>`, '<button class="btn fill" data-go="close">Keep playing</button><button class="btn pri fill" data-go="cup-giveup" data-sure="1">Give up</button>');
+      if (!sure) return this.app.open('Give up this match?', `<p>${esc(this.name(C.other(m, 0)))} wins the match, and it counts for your rating like any other loss. The tournament goes on.</p>`, '<button class="btn fill" data-go="cup-giveup" data-sure="1">Give up</button><button class="btn pri fill" data-go="close">Keep playing</button>');
       this.lose(m); this.save(); this.board();
     },
     lose(m) { // a match given up is a match lost
@@ -292,7 +292,7 @@
     leave(sure) {
       const c = this.c, e = c && C.eventOf(c.event), m = c && C.mineIn(c), begun = m && m.won === null && (this.match() || m.games.length);
       if (!c) return this.list();
-      if (!sure) return this.app.open(`Leave the ${e.name}?`, `<p>${c.over ? 'It is over, so nothing is lost.' : `The tournament ends here for you, without a prize.${begun ? ' The match you have begun counts as lost.' : ''}`}</p>`, '<button class="btn fill" data-go="close">Stay</button><button class="btn pri fill" data-go="cup-leave" data-sure="1">Leave</button>');
+      if (!sure) return this.app.open(`Leave the ${e.name}?`, `<p>${c.over ? 'It is over, so nothing is lost.' : `The tournament ends here for you, without a prize.${begun ? ' The match you have begun counts as lost.' : ''}`}</p>`, '<button class="btn fill" data-go="cup-leave" data-sure="1">Leave</button><button class="btn pri fill" data-go="close">Stay</button>');
       if (begun) this.lose(m);
       this.close(); this.list();
     },
@@ -321,16 +321,23 @@
       if (on) return this.watch(id, m.games.length);
       const big = (q) => `<div class="${m.won === m.p[q] ? 'win' : ''}">${this.token(m.p[q], 56)}<b>${esc(this.name(m.p[q]))}</b><strong>${m.score[q]}</strong></div>`;
       this.app.open(this.kind(m), `<div class="cu-vs">${big(0)}<span>${m.ff ? 'given up' : `to ${m.n}`}</span>${big(1)}</div>
-        ${m.games.length ? `<ol class="cu-games">${m.games.map((g, k) => `<li><span><b>${esc(this.name(g.w))}, ${plural(g.pts, 'point')}</b><small>Game ${k + 1}. ${esc(this.how(g))}</small></span>${g.x ? `<button class="btn slim" data-go="cup-watch" data-id="${id}" data-k="${k}">Watch</button><button class="btn slim" data-go="cup-review" data-id="${id}" data-k="${k}">Review</button>` : '<small>Too long ago to replay</small>'}</li>`).join('')}</ol>` : '<p>No game of this match was finished.</p>'}`, '<button class="btn pri fill" data-go="close">Done</button>');
+        ${m.games.length ? `<ol class="cu-games">${m.games.map((g, k) => `<li><span><b>${esc(this.name(g.w))}, ${plural(g.pts, 'point')}</b><small>Game ${k + 1}. ${esc(this.how(g))}</small></span>${g.x ? `<button class="btn slim" data-go="cup-watch" data-id="${id}" data-k="${k}">Watch</button><button class="btn slim" data-go="cup-review" data-id="${id}" data-k="${k}">Review</button>` : '<small>Can no longer be replayed</small>'}</li>`).join('')}</ol>` : '<p>No game of this match was finished.</p>'}`, '<button class="btn pri fill" data-go="close">Done</button>');
+    },
+    readable(m, k) { // a finished game whose record cannot be played back is kept as a result only
+      const g = m.games[k]; if (!g) return true;
+      try { if (C.replay(this.c, m, k)) return true; } catch (_) { delete g.x; this.save(); }
+      this.sheet(m.id); return false;
     },
     watch(id, k) {
       const m = C.byId(this.c, id);
+      if (!this.readable(m, k)) return;
       this.app.close(); this.rush = null; this.hall.all = false;
       this.watching = new root.BG.Watch(this, m, k, () => { this.watching = null; this.see = m.r; this.board(); });
       this.app.tools();
     },
     review(id, k) {
       const m = C.byId(this.c, id), back = () => { this.see = m.r; this.board(); if (!sheetOpen()) this.sheet(id); }, kept = C.has(m, 0) && Store.games().find((g) => g.result.at === m.games[k].at);
+      if (!kept && !this.readable(m, k)) return;
       const q = kept || (this.read || (this.read = new Map())).get(`${id}|${k}`) || C.replay(this.c, m, k).m.s;
       if (!kept && !C.has(m, 0)) Object.assign(q, { mode: 'bots', names: C.seats(m).map((i) => this.name(i)) }); // two computer players: nobody is "you"
       if (!kept) this.read.set(`${id}|${k}`, q); // what the review worked out is kept until the page closes
