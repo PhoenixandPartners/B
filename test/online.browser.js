@@ -11,7 +11,7 @@ const ROOT = process.env.SITE || path.join(__dirname, '..'), sleep = (ms) => new
 const NAMES = { ann: 'Anna', bob: 'Ben <b>x</b>' }, FAST = { delay: () => 2 + Math.random() * 12 };
 let seed = +(process.env.SEED || 7); const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 
-const VIEW = process.env.VIEW || '2d', SLOW = VIEW === '3d' ? 5 : 1;
+const VIEW = process.env.VIEW || '2d', SLOW = VIEW === '3d' ? 9 : 1;
 const hands = (view) => { // before the page's own scripts: no waiting, and a hand that plays
   if (location.protocol === 'about:') return;
   if (!localStorage.getItem('backgammon.v2.settings')) localStorage.setItem('backgammon.v2.settings', JSON.stringify({ speed: 'instant', coach: 'off', view, sound: false, last: { mode: 'bot', level: 'bibi', length: 3, cube: true, side: 'light' } }));
