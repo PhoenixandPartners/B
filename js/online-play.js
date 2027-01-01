@@ -147,7 +147,7 @@
     plates(now) {
       super.plates(now);
       if (!this.far) return;
-      const s = this.s, offer = this.L && this.L.offer, turn = s.phase === 'over' ? -1 : offer ? 1 - offer.p : s.phase === 'double' ? 1 - s.turn : s.turn;
+      const s = this.s, offer = this.L && this.L.offer, turn = s.phase === 'over' || (this.room && ['ended', 'fault'].includes(this.room.status)) ? -1 : offer ? 1 - offer.p : s.phase === 'double' ? 1 - s.turn : s.turn;
       for (const p of [0, 1]) { // no dots: nobody is calculating. And an offer to resign waits for the other side
         const e = $(p === s.you ? 'plate0' : 'plate1'), small = e.querySelector('.who small'), off = R.offCount(this.m.board, p), t = off ? `${off} off` : turn !== p ? '' : p === s.you ? 'your turn' : offer || s.phase === 'double' ? 'to answer' : 'to play';
         if (small && small.textContent !== t) small.textContent = t;

@@ -151,11 +151,12 @@
     },
 
     // ---- words
-    seen() {
-      if (this.gone) return `${this.name} no longer shares anything.`;
+    seen(short) { // short: for the home screen, where there is room for two words
+      if (this.gone) return short ? 'Stopped sharing' : `${this.name} no longer shares anything.`;
       if (!this.him) return '';
       const r = this.room, at = Math.max(Math.min(this.him.seen, Date.now()), Math.min(Date.now(), r ? r.heard : 0), this.alive), m = (Date.now() - at) / 60000;
-      return m < 3 ? 'Here a moment ago' : `Last here ${m < 90 ? `${Math.round(m)} minutes ago` : m < 36 * 60 ? `${plural(Math.round(m / 60), 'hour')} ago` : m < 21 * 1440 ? `${plural(Math.round(m / 1440), 'day')} ago` : `on ${day(at)}`}`;
+      const text = m < 3 ? 'Here a moment ago' : `Last here ${m < 90 ? `${Math.round(m)} minutes ago` : m < 36 * 60 ? `${plural(Math.round(m / 60), 'hour')} ago` : m < 21 * 1440 ? `${plural(Math.round(m / 1440), 'day')} ago` : `on ${day(at)}`}`;
+      return !short ? text : m < 3 ? 'Here just now' : m < 90 ? `${Math.round(m)} min ago` : text.replace(/^Last here (?:on )?/, '');
     },
     terms(c) { return `${c.length === 0 ? 'unlimited play' : c.length === 1 ? 'a single game' : `a match to ${c.length}`}${c.length === 1 ? '' : c.cube ? ', with the doubling cube' : ', without the doubling cube'}`; },
     score(s) { return `${s.score[s.you]}–${s.score[1 - s.you]}`; },
@@ -176,8 +177,8 @@
       const r = this.room, st = r ? r.status : 'none', known = this.on && this.d.friend;
       let big = 'Play a friend', small = 'Online or here', hot = false;
       if (known) {
-        big = this.name; small = this.state === 'ready' ? this.seen() || 'Follow and play' : 'Connecting…';
-        if (r && r.inv) { small = 'Asks you for a match'; hot = true; } else if (st === 'invited') small = 'Has your invitation'; else if (st === 'fault') small = 'The match has stopped';
+        big = this.name; small = this.state === 'ready' ? this.seen(true) || 'Follow and play' : 'Connecting…';
+        if (r && r.inv) { small = 'Wants to play'; hot = true; } else if (st === 'invited') small = 'Invited'; else if (st === 'fault') small = 'Match stopped';
         else if (st === 'play') { const s = r.core.s, mine = r.turn || r.core.waits().p === r.you; hot = r.turn; small = `${mine ? 'Your turn' : 'Their turn'}${s.length === 1 ? '' : `, ${this.score(s)}`}`; }
       } else if (this.on && this.people && this.people.length === 1) { small = `${this.called(this.people[0].id, this.people[0].d)} is here`; hot = true; }
       const key = `${big}|${small}|${hot}`;
