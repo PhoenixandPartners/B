@@ -103,8 +103,12 @@ Each person writes only below `players/<own id>/` and reads the friend's:
 | `players/<id>/matches/<match>` | This player's own side of an online match, a list that only grows |
 | `data/users/<id>/online` | Private: the friend, the seed of the match going on, results |
 
-The artifact therefore needs these rules: `players` read interact, write owner;
-`players/{self}` read interact, write interact.
+The artifact therefore needs these rules: `players` read interact, write admin;
+`players/{self}` read interact, write interact. A friend from outside the owner's
+organisation has to be invited as an Editor, or nothing they do can be saved. Such a
+guest may be given no id: then they get one of their own, and the seed and their results
+stay in their browser. That is why Editors may write below `players`; what they could
+change there of somebody else's, the other page would notice and stop the match.
 
 ## The game review
 

@@ -1,7 +1,7 @@
 // Two people, two browsers, one match: plays the online game through the real pages against a
 // shared fake database that enforces the access rules (fakedb.js, fakepage.js). Needs Playwright:
 // VIEW=3d plays on the 3D board, which is slow without a graphics card; VIEW=mix gives Anna the flat board and Ben the 3D one.
-//   node test/online.browser.js [match | away | trouble | tamper | look | words | none ...]   (all of them by default)
+//   node test/online.browser.js [match | away | trouble | tamper | look | words | guest | none ...]   (all of them by default)
 const path = require('node:path');
 const { World } = require('./fakedb.js'), { serve, visitor } = require('./fakepage.js'), O = require('../js/online.js');
 let pw;
@@ -112,17 +112,17 @@ class Table {
     this.bad.push('not finished in time'); return this.both();
   }
   // Nothing either person wrote where the other can read may give away a seed or a link that is not due.
-  secrets() {
-    const seeds = new Map();
+  secrets(guest) { // guest: {id, cur} of somebody without an id, whose seed was never written anywhere
+    const seeds = new Map(guest ? [[guest.cur.seed, { uid: guest.id, chain: O.chain(guest.cur.seed), mid: guest.cur.mid }]] : []), by = (w) => w.uid || (guest && guest.id);
     for (const w of this.world.writes) { const m = /^data\/users\/(\w+)\/online$/.exec(w.path), c = m && w.json && JSON.parse(JSON.parse(w.json).json).cur; if (c) seeds.set(c.seed, { uid: m[1], chain: O.chain(c.seed), mid: c.mid }); }
     this.ok(seeds.size > 0, 'no seed was ever kept');
     for (const w of this.world.writes) {
       const [a, b, c] = w.path.split('/');
-      this.ok((a === 'players' && b === w.uid) || (a === 'data' && c === w.uid), `${w.uid} wrote to ${w.path}`);
+      this.ok((a === 'players' && b === by(w)) || (a === 'data' && c === w.uid), `${by(w)} wrote to ${w.path}`);
       if (a !== 'players' || !w.json) continue;
       const hex = w.json.match(/[0-9a-f]{64}/g) || [], d = JSON.parse(w.json);
       this.ok(!/"(secret|print|seed)"/.test(w.json), `a secret field in ${w.path}`);
-      for (const h of hex) for (const [seed, s] of seeds) { const k = s.chain.indexOf(h); if (h === seed) this.ok(false, `a seed in ${w.path}`); else if (k >= 0) this.ok(s.uid === w.uid && c === 'matches' && (k === 0 || k === d.acts.filter((q) => /^[ora]$/.test(q)).length), `link ${k} given too early in ${w.path}`); }
+      for (const h of hex) for (const [seed, s] of seeds) { const k = s.chain.indexOf(h); if (h === seed) this.ok(false, `a seed in ${w.path}`); else if (k >= 0) this.ok(s.uid === by(w) && c === 'matches' && (k === 0 || k === d.acts.filter((q) => /^[ora]$/.test(q)).length), `link ${k} given too early in ${w.path}`); }
     }
   }
   async close() { const e = this.p.flatMap((v) => v.errors); this.ok(!e.length, `page errors: ${[...new Set(e)].slice(0, 3).join(' ; ')}`); for (const v of this.p) await v.ctx.close(); }
@@ -280,10 +280,26 @@ const RUNS = {
     await a.evaluate(() => BG.Friend.end()); await a.click('[data-go=friend-quit]'); await says(b, '#card', /Anna ended it here/, 'the end'); t.ok((await t.both()).every((x) => x.status === 'ended'), 'not ended on both sides'); t.ok(!/to play|your turn/.test(await b.evaluate(() => document.getElementById('plate0').innerText + document.getElementById('plate1').innerText)), 'somebody is still said to be to play');
     await b.evaluate(() => BG.App.home()); t.ok(await b.evaluate(() => BG.Store.loadMatch().level === 'bibi' && !/online match|your turn/i.test(document.getElementById('fr-go').innerText)), 'the home screen still calls'); t.secrets(); await t.close(); return t;
   },
+  // Ben comes from outside the owner's organisation: he may save, but is given no id. He plays all the same, and
+  // his seed stays in his browser.
+  async guest(browser, base) {
+    const t = new Table('a guest without an id'); t.base = base;
+    t.p = await Promise.all([visitor(browser, { world: t.world, uid: 'ann', names: NAMES, client: FAST, init: setup(0) }), visitor(browser, { world: t.world, uid: null, names: NAMES, client: { ...FAST, admin: true }, init: setup(1), context: { viewport: { width: 390, height: 844 } } })]);
+    await Promise.all(t.p.map((v) => t.load(v)));
+    const [a, b] = t.p.map((v) => v.page);
+    await b.click('#fr-go'); await b.fill('#fr-nick', 'Benno'); await b.click('[data-go=friend-on]'); await b.waitForFunction(() => /not here yet/.test(document.getElementById('fr').innerText), null, { timeout: 6000 }); await b.click('#sheet .x');
+    await a.click('#fr-go'); await a.click('[data-go=friend-on]'); await a.click('#sheet footer [data-go=friend-take]', { timeout: 6000 });
+    await b.reload(); await b.click('#fr-go'); await b.click('#sheet footer [data-go=friend-take]', { timeout: 6000 }); // he is still the same person after a reload
+    for (const p of [a, b]) await p.waitForSelector('.fr-led', { timeout: 6000 });
+    t.ok(await a.evaluate(() => BG.Friend.name) === 'Benno', 'his nickname'); t.ok(await b.evaluate(() => BG.Friend.name) === 'Anna', 'her name');
+    await t.begin({ length: 3, cube: true }); const l = await t.play({ reloads: true }); t.ok(l[0].status === 'over' && l[1].status === 'over' && l[0].truth === l[1].truth, 'the match did not end the same for both');
+    const ids = new Set([...t.world.docs.keys()].filter((p) => p.startsWith('players/')).map((p) => p.split('/')[1])), me = await b.evaluate(() => BG.Friend.me); t.ok(ids.size === 2 && ids.has('ann') && ids.has(me) && /^guest-/.test(me), `who is there: ${[...ids]}`);
+    t.ok(![...t.world.docs.keys()].some((p) => p.startsWith('data/users/') && !p.startsWith('data/users/ann/')), 'something private of his was written'); t.secrets(await b.evaluate(() => ({ id: BG.Friend.me, cur: JSON.parse(localStorage.getItem('backgammon.v2.online.guest')).cur }))); await t.close(); return t;
+  },
   // No database, signed out, a plain copy, and an answer that takes long: the game works, and the page says why there is no friend.
   async none(browser, base) {
     const t = new Table('without the platform'); t.p = [];
-    for (const [none, slow, say] of [['local', 0, /needs the published page/], ['db', 0, /cannot save anything/], ['user', 0, /signed in/], ['', 2500, /Connecting/]]) {
+    for (const [none, slow, say] of [['local', 0, /needs the published page/], ['db', 0, /cannot save anything/], ['user', 0, /can play matches online/], ['', 2500, /Connecting/]]) {
       const v = await visitor(browser, { world: t.world, uid: 'ann', none, slow, init: none || !slow ? setup(0) : undefined }); t.p.push(v);
       await v.page.goto(base); await v.page.waitForFunction(() => BG.App.levels().length); await sleep(100); await v.page.click('#fr-go');
       const text = await v.page.evaluate(() => document.getElementById('fr').innerText); t.ok(say.test(text), `${none || 'slow'}: "${text}"`);

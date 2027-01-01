@@ -27,7 +27,7 @@ function inPage({ uid, names, none, slow }) { // runs before the page's own scri
   window.claude = { use: async (what) => { if (slow) await new Promise((r) => setTimeout(r, slow)); return none === what ? null : what === 'db' ? db : what === 'user' ? user : null; } };
 }
 
-// One person's browser. o: {world, uid, names, client: options for Client, none, slow, context, init}
+// One person's browser. o: {world, uid (null: the platform gives no id), names, client: options for Client, none, slow, context, init}
 async function visitor(browser, o) {
   const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, ...o.context }), me = { ctx, uid: o.uid, errors: [] };
   const client = me.client = new Client(o.world, o.uid, o.client);

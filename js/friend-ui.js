@@ -5,10 +5,19 @@
 (function (root) {
   const { Online: O, Store, Sound, Cup, Trophies: T, Dice } = root.BG;
   const { $, plural } = root.BG.util;
-  const S = Store.settings, KEY = 'backgammon.v2.online', KEEP = 40, BEAT = 60000;
+  const S = Store.settings, KEY = 'backgammon.v2.online', KEEP = 40, BEAT = 60000, FRESH = 4 * 60000; // "here just now" holds for FRESH and two beats
   const KIND = { 1: 'a single game', 2: 'a gammon', 3: 'a backgammon' };
-  const get = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (_) { return null; } };
-  const put = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (_) { /* kept in memory */ } };
+  const drawer = (key) => ({
+    get() { try { return JSON.parse(localStorage.getItem(key)); } catch (_) { return null; } },
+    set(v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (_) { /* kept in memory */ } },
+  });
+  const MINE = drawer(KEY), GUESTS = drawer(`${KEY}.guest`); // apart: an account that is slow to answer must not be taken for a guest
+  function guestId() { // null where this browser keeps nothing: every visit would be somebody new
+    const was = GUESTS.get();
+    if (was && O.GUEST.test(was.me)) return was.me;
+    const me = O.guest(); GUESTS.set({ me }); const now = GUESTS.get();
+    return now && now.me === me ? me : null;
+  }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const day = (at) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
@@ -36,11 +45,12 @@
     // Called once, before the first screen. What this browser remembers is enough to draw the board again;
     // the connection follows.
     init() {
-      const c = root.claude, kept = get();
-      this.disk = { get, set: put };
+      const c = root.claude, mine = MINE.get(), other = GUESTS.get(), kept = !(mine && mine.on) && other && other.on ? other : mine;
+      this.disk = kept && kept === other ? GUESTS : MINE;
       this.state = c && c.use ? 'connecting' : 'local';
       if (this.state === 'connecting' && kept && kept.me && kept.on) { this.priv = new O.Private(null, kept.me, this.disk); if (this.d.friend) this.makeRoom(null); if (this.room && this.d.cur) { try { this.room.build(); } catch (_) { this.room = null; } } }
       this.ready = this.boot();
+      for (const e of ['pointerdown', 'keydown']) document.addEventListener(e, () => { this.acted = true; }, { passive: true, capture: true });
       document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); });
       addEventListener('online', () => this.wake()); addEventListener('offline', () => { if (this.room && this.room.live) this.room.lost(); });
       setInterval(() => this.beat(), BEAT);
@@ -50,12 +60,16 @@
       if (this.state === 'local') return;
       let db = null, user = null, id = null;
       try { [db, user] = await Promise.all([c.use('db'), c.use('user')]); id = user && await user.id(); } catch (_) { /* as if there were none */ }
+      const held = MINE.get();
+      if (db && !id && !(held && held.on)) id = guestId();
+      if (id) this.disk = O.GUEST.test(id) ? GUESTS : MINE;
       if (!db || !id) { this.state = db ? 'signed out' : 'no database'; if (this.room) { this.room.trouble = true; } return this.changed(); }
       if (this.priv && this.priv.me !== id) { this.priv = null; this.room = null; } // somebody else used this browser last
       this.db = db; this.user = user; this.me = id;
       if (!this.priv) this.priv = new O.Private(db, id, this.disk); else this.priv.attach(db);
       for (let pause = 2000; !await this.priv.load(); pause = Math.min(30000, pause * 2)) { if (this.on) break; this.state = 'no answer'; this.changed(); await sleep(pause); }
       this.state = 'ready';
+      if (this.priv.alone) this.fresh = true; // nothing is on its way from another device
       if (this.on) await this.begin();
       this.changed();
     },
@@ -100,14 +114,15 @@
     },
     raw() { return O.profile(Store.book, Store.stats, this.d.nick, Date.now(), Date.now()); },
     synced() { this.fresh = true; if (this.state === 'ready') this.publish(true); }, // store.js has brought the progress up to date
-    publish(seenToo) { if (this.on && this.shelf && !this.cannot) this.shelf.publish(this.raw(), seenToo).then(() => { if (this.shelf && this.shelf.refused !== this.saidNo) { this.saidNo = this.shelf.refused; this.changed(); } }); },
-    beat() {
+    publish(seenToo) { if (seenToo) { this.stamped = Date.now(); this.acted = false; } if (this.on && this.shelf && !this.cannot) this.shelf.publish(this.raw(), seenToo).then(() => { if (this.shelf && this.shelf.refused !== this.saidNo) { this.saidNo = this.shelf.refused; this.changed(); } }); },
+    // Once a minute, and on coming back to the page. "Last here" is written only if the player has done something.
+    beat(back) {
       if (document.hidden) return;
-      if (this.state === 'ready') { this.fresh = true; this.publish(true); if (this.on && this.shelf && !this.cannot) this.ship(); }
+      if (this.state === 'ready') { const late = Date.now() - (this.stamped || 0) > FRESH; this.fresh = true; this.publish(late && (this.acted || back)); if (this.on && this.shelf && !this.cannot) this.ship(); }
       const p = this.app.play; if (p && p.far && !p.showing && p.busy) p.info(); // "last here" grows older
       this.tile();
     },
-    wake() { if (this.room && this.room.db) this.room.nudge(); this.beat(); },
+    wake() { if (this.room && this.room.db) this.room.nudge(); this.beat(true); },
 
     // ---- my own games, for the friend to watch
     id(at) { return `g${at.toString(36)}`; },
@@ -155,8 +170,8 @@
       if (this.gone) return short ? 'Stopped sharing' : `${this.name} no longer shares anything.`;
       if (!this.him) return '';
       const r = this.room, at = Math.max(Math.min(this.him.seen, Date.now()), Math.min(Date.now(), r ? r.heard : 0), this.alive), m = (Date.now() - at) / 60000;
-      const text = m < 3 ? 'Here a moment ago' : `Last here ${m < 90 ? `${Math.round(m)} minutes ago` : m < 36 * 60 ? `${plural(Math.round(m / 60), 'hour')} ago` : m < 21 * 1440 ? `${plural(Math.round(m / 1440), 'day')} ago` : `on ${day(at)}`}`;
-      return !short ? text : m < 3 ? 'Here just now' : m < 90 ? `${Math.round(m)} min ago` : text.replace(/^Last here (?:on )?/, '');
+      const text = m < 6 ? 'Here just now' : `Last here ${m < 90 ? `${Math.round(m)} minutes ago` : m < 36 * 60 ? `${plural(Math.round(m / 60), 'hour')} ago` : m < 21 * 1440 ? `${plural(Math.round(m / 1440), 'day')} ago` : `on ${day(at)}`}`;
+      return !short || m < 6 ? text : m < 90 ? `${Math.round(m)} min ago` : text.replace(/^Last here (?:on )?/, '');
     },
     terms(c) { return `${c.length === 0 ? 'unlimited play' : c.length === 1 ? 'a single game' : `a match to ${c.length}`}${c.length === 1 ? '' : c.cube ? ', with the doubling cube' : ', without the doubling cube'}`; },
     score(s) { return `${s.score[s.you]}–${s.score[1 - s.you]}`; },

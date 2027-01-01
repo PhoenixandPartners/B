@@ -1,5 +1,5 @@
 // A stand-in for the platform's shared database, for tests only. It keeps the access rules the
-// page relies on (everyone reads players/, each writes only below players/<own id>/, and
+// page relies on (everyone reads players/, each writes only below players/<own id>/ unless they are an Editor, and
 // data/users/<id>/ belongs to that person alone), answers late, and can be told to misbehave.
 const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
 const freeze = (x) => { if (x && typeof x === 'object') { Object.freeze(x); Object.values(x).forEach(freeze); } return x; };
@@ -31,12 +31,12 @@ class World {
 }
 
 class Client {
-  // delay() gives milliseconds. offline, refuse (writes), hang (share of writes never answered), stale (an old copy comes first), mute (no live updates).
+  // delay() gives milliseconds. admin: an Editor. uid null: somebody the platform gives no id. offline, refuse (writes), hang (share of writes never answered), stale (an old copy comes first), mute (no live updates).
   constructor(world, uid, o = {}) { Object.assign(this, { world, uid, delay: () => 1, offline: false, refuse: false, hang: 0, stale: false, mute: false }, o); this.listeners = new Set(); this.cache = new Map(); world.clients.add(this); this.db = this.make(); }
   close() { this.dead = true; this.listeners.clear(); this.world.clients.delete(this); }
   wait() { return sleep(this.delay()); }
   mayRead(path) { const [a, b, c] = path.split('/'); return a === 'players' || (a === 'data' && b === 'users' && c === this.uid); }
-  mayWrite(path) { const [a, b, c] = path.split('/'); return (a === 'players' && b === this.uid) || (a === 'data' && b === 'users' && c === this.uid); }
+  mayWrite(path) { const [a, b, c] = path.split('/'); return (a === 'players' && (b === this.uid || !!this.admin)) || (a === 'data' && b === 'users' && c === this.uid); }
   one(path, cached) { const d = cached ? clone(this.cache.get(path)) : this.world.get(path); if (!cached) this.cache.set(path, clone(d)); return { id: path.split('/').pop(), exists: d !== undefined, data: () => freeze(d), metadata: { fromCache: !!cached, hasPendingWrites: false } }; }
   many(q, cached) { const list = cached ? clone(this.cache.get(q.key)) || [] : this.world.query(q); if (!cached) this.cache.set(q.key, clone(list)); return { empty: !list.length, size: list.length, docs: list.map((x) => ({ id: x.id, exists: true, data: () => freeze(x.d) })), metadata: { fromCache: !!cached, hasPendingWrites: false } }; }
   read(path, f) { return this.wait().then(() => { if (this.offline) throw fail('unavailable'); if (!this.mayRead(path)) throw fail('permission_denied'); return f(); }); }

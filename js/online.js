@@ -10,7 +10,8 @@
 // A side of a match is a list of actions that only ever grows. Both clients merge the two
 // lists with the same code (Replay) and so always hold the same match. Nothing is taken on
 // trust: every action goes through the rules, and the first one that does not fit stops the
-// match. The seed of a player's dice is kept in data/users/<id>/online, which only they can read.
+// match. The seed of a player's dice is kept in data/users/<id>/online, which only they can read
+// (or, for a guest whom the platform gives no id, in their browser alone).
 //
 // ACTIONS, one short string each
 //   o  my link for the opening roll      r  I roll (with my link)      a  my link for your roll
@@ -296,9 +297,13 @@
   }
   const old = (snap) => !!(snap.metadata && snap.metadata.fromCache);
 
+  // Somebody invited from outside the owner's organisation may be allowed to save here and still be given
+  // no id, and so no private place. They get a name of their own making, kept in this browser.
+  const GUEST = /^guest-[0-9a-f]{24}$/, guest = () => `guest-${D.newSecret().slice(0, 24)}`;
+
   // What belongs to this player alone: the friend they chose, whether they share, the seed of the
   // match going on, results. In this browser and in data/users/<id>/online. The newer one counts;
-  // results are united.
+  // results are united. A guest without an id has this browser only: a seed never goes to a shared place.
   class Private {
     // disk: {get() -> object or null, set(object)}
     constructor(db, me, disk) {
@@ -306,8 +311,10 @@
       const d = disk.get(), mine = d && d.me === me ? d : {}; // somebody else may have used this browser
       this.d = { stamp: 0, on: false, friend: null, nick: '', cur: null, past: [], results: [], due: [], ...mine, me }; // due: finished games not shared yet, kept in this browser only
     }
-    attach(db) { this.ref = db.doc(`data/users/${this.me}/online`); }
+    get alone() { return GUEST.test(this.me); }
+    attach(db) { this.ref = this.alone ? null : db.doc(`data/users/${this.me}/online`); }
     async load() {
+      if (this.alone) return this.ok = true;
       let snap;
       try { snap = await inTime(this.ref.get(), 20000); } catch (_) { return false; }
       if (old(snap)) return false;
@@ -328,6 +335,7 @@
     // Something worth keeping elsewhere has changed. Resolves when it is there.
     save(patch = {}) { Object.assign(this.d, patch); this.d.stamp = Math.max(Date.now(), this.d.stamp + 1); this.keep(); return this.push(); }
     async push() {
+      if (this.alone) return undefined;
       if (this.pushing) { this.again = true; return this.pushing; }
       this.pushing = (async () => {
         do {
@@ -678,7 +686,7 @@
     }
   }
 
-  const api = { CHAIN, LENGTHS, chain, follow, pair, write, hop, hops, Replay, packGame, unpackGame, clean, readSide, profile, readProfile, headToHead, listen, Private, Room, Shelf };
+  const api = { CHAIN, LENGTHS, GUEST, guest, chain, follow, pair, write, hop, hops, Replay, packGame, unpackGame, clean, readSide, profile, readProfile, headToHead, listen, Private, Room, Shelf };
   if (node) module.exports = api;
   else (root.BG = root.BG || {}).Online = api;
 })(typeof self !== 'undefined' ? self : globalThis);
