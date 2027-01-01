@@ -85,7 +85,7 @@
       const g = this.game, r = this.rep, y = r.you, t = r.them, me = this.me, foe = 1 - me, bad = this.mine(), busy = this.left > 0, name = (p) => this.name(p), first = !busy && !this.counted;
       if (this.mode !== 'report') this.tops = null;
       this.show('report');
-      const N = (p) => esc(name(p)), chip = (p) => `<i class="chip${g.mode === 'bot' && p !== g.you ? ' av' : ''}" style="--chip:var(--${g.mode === 'bot' && p !== g.you ? 'avatar' : `face${p}`})">${g.mode === 'bot' && p !== g.you ? `<i style="--chip:var(--face${p})"></i>` : ''}</i>`;
+      const N = (p) => esc(name(p)), face = (p) => (g.levels ? `avatar${p}` : g.mode === 'bot' && p !== g.you ? 'avatar' : ''), chip = (p) => `<i class="chip${face(p) ? ' av' : ''}" style="--chip:var(--${face(p) || `face${p}`})">${face(p) ? `<i style="--chip:var(--face${p})"></i>` : ''}</i>`;
       const score = (s, p) => `<div class="rp-who">${chip(p)}<span class="rp-nm"><b>${N(p)}</b><small>${busy ? '' : s.like && s.n >= 10 ? `played like ${s.like.rating}` : s.n ? `${plural(s.n, 'decision')}` : 'nothing to judge'}</small></span><span class="rp-n"><span class="sr">accuracy </span>${busy || s.acc === null ? '–' : s.acc.toFixed(1)}</span></div>`;
       const go = this.at < 0 ? 'Go through the game' : 'Back to the board', ending = esc(V.ending(g, name)).replace(/\d+–\d+/, '<span class="nb">$&</span>');
       const old = this.page.querySelector('.rp-main'), top = this.page.scrollTop, mainTop = old ? old.scrollTop : 0, had = this.page.contains(document.activeElement) && document.activeElement.dataset.a;
@@ -202,7 +202,7 @@
     what(e) { return e.kind === 'nodouble' ? 'No double' : e.kind === 'double' ? `Double to ${e.rec.v}` : e.kind === 'take' ? 'Take' : 'Drop'; }
     title(e) {
       const who = this.name(e.p), you = who === 'You';
-      if (e.kind === 'move') return `${who}: ${e.rec.d.join('-')}, ${e.rec.steps.length ? R.notation(e.rec.steps) : 'no move'}`;
+      if (e.kind === 'move') return `${who}: ${e.rec.d.join('\u2060-\u2060')}, ${e.rec.steps.length ? R.notation(e.rec.steps) : 'no move'}`;
       if (e.kind === 'nodouble') return `${who} did not double`;
       return e.kind === 'double' ? `${who} ${you ? 'double' : 'doubles'} to ${e.rec.v}` : `${who} ${you ? e.kind : e.kind + 's'}`;
     }
@@ -291,7 +291,7 @@
       const luck = move && a && Math.abs(a.luck || 0) >= 0.45 ? a.luck : 0, last = this.at === this.rep.events.length - 1 ? this.finale() : '';
       const say = move ? (r.steps.length ? `${N} played ${R.notation(r.steps)} with ${r.d.join('-')}` : `${N} rolled ${r.d.join('-')}`) : '';
       const mean = bad && e.err >= 0.04 && (!tight || this.meant === undefined || this.meant === this.at) ? (this.meant = this.at, `Cost ${e.err.toFixed(2)}: ${V.perGame(e.err)} such choices turn one win into a loss.`) : '';
-      $('rv-say').innerHTML = `<div class="rv-h">${c ? badge(c, 'lg') : ''}<h2>${c ? (move ? K[c].name : V.verdictOn(e)) : a ? '' : 'Not judged yet'}${bad && move ? `<small aria-hidden="true">${esc(this.name(e.p))}, with ${e.rec.d.join('-')}</small>` : move ? '' : `<small>${esc(this.title(e))}</small>`}</h2>${bad && move && (this.neutral || you) ? `<button type="button" class="rv-try" data-go="rev" data-a="retry" aria-label="Try this move again">${ICON.again}<span>Try again</span></button>` : ''}</div>${move ? `<p class="rv-what${bad ? ' sr' : ''}">${esc(say)}</p>` : ''}${bad || !move ? '<div id="rv-duel"></div>' : ''}<p class="rv-why">${esc(words.join(' '))}</p>${mean ? `<p class="rv-mean">${mean}</p>` : ''}${luck ? `<p class="rv-luck">${badge('roll')}<span>${luck > 0 ? 'A lucky roll' : 'An unlucky roll'}: ${Math.abs(luck).toFixed(2)} points ${luck > 0 ? 'better' : 'worse'} than average.</span></p>` : ''}${last ? `<p class="rv-last">${esc(last)}</p>` : ''}`;
+      $('rv-say').innerHTML = `<div class="rv-h">${c ? badge(c, 'lg') : ''}<h2>${c ? (move ? K[c].name : V.verdictOn(e)) : a ? '' : 'Not judged yet'}${bad && move ? `<small aria-hidden="true">${esc(this.name(e.p))}, with <span class="nb">${e.rec.d.join('-')}</span></small>` : move ? '' : `<small>${esc(this.title(e))}</small>`}</h2>${bad && move && (this.neutral || you) ? `<button type="button" class="rv-try" data-go="rev" data-a="retry" aria-label="Try this move again">${ICON.again}<span>Try again</span></button>` : ''}</div>${move ? `<p class="rv-what${bad ? ' sr' : ''}">${esc(say)}</p>` : ''}${bad || !move ? '<div id="rv-duel"></div>' : ''}<p class="rv-why">${esc(words.join(' '))}</p>${mean ? `<p class="rv-mean">${mean}</p>` : ''}${luck ? `<p class="rv-luck">${badge('roll')}<span>${luck > 0 ? 'A lucky roll' : 'An unlucky roll'}: ${Math.abs(luck).toFixed(2)} points ${luck > 0 ? 'better' : 'worse'} than average.</span></p>` : ''}${last ? `<p class="rv-last">${esc(last)}</p>` : ''}`;
       this.alts(e); this.bar();
       $('rv-body').scrollTop = 0; $('rv-body').classList.remove('listing'); this.fold();
       $('rv-n').textContent = `${this.at + 1} of ${this.rep.events.length}`; $('rv-count').setAttribute('aria-expanded', 'false');
