@@ -96,7 +96,7 @@ class Table {
       let did = '';
       for (const i of [0, 1]) {
         const x = l[i], phase = x.hold ? 'over' : x.offer ? 'offer' : x.phase === 'roll' && x.what && x.what.what === 'link' ? 'link' : x.phase === 'move' && x.draft.length ? 'half a move' : x.phase;
-        if (reloads && !x.showing && x.phase && rnd() < 0.5) {
+        if (reloads && !x.showing && x.phase && (phase === 'double' || phase === 'offer' || rnd() < 0.5)) { // those two are rare: none is let go by
           const k = `${phase}, ${x.mine ? 'mine' : 'theirs'}`;
           if (tried(`${i}:${k}`)) { await this.reload([i], k); did = 'reload'; break; }
           if (tried(`both:${k}`)) { await this.reload([0, 1], `both at once, ${k}`); did = 'reload'; break; }
