@@ -193,3 +193,13 @@ test('a lucky roll is measured by what it allowed, not by the move then played',
   const small = record(start, 0, [3, 1], point5, [[point5, -0.2], [runner, -0.21]]); small.a.luck = 0.4; // more points on average, but the same chances
   assert.equal(V.report(game([r, small]), 0).top[0].roll, 0);
 });
+
+test('two choices worth the same: the one made counts as right, and the words agree with the list', () => {
+  const at = (nd, err) => ({ kind: 'double', p: 1, err, rec: { t: 'double', p: 1, a: { nd, dt: 1.4, dp: 1, take: false, err } } });
+  const same = at(1.002, 0.002), close = at(1.012, 0.012), early = at(1.1, 0.1);
+  assert.deepStrictEqual(V.choices(same).map((x) => [x.t, !!x.best]), [['Double', true], ['Roll on', false]]);
+  assert.equal(V.verdictOn(same), 'Right to double');
+  assert.equal(V.verdictOn(close), 'A close call');
+  assert.equal(V.choices(early)[0].t, 'Roll on');
+  assert.equal(V.verdictOn(early), 'Too good to double');
+});

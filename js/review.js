@@ -369,6 +369,7 @@
   // loss. (Winning instead of losing is worth 2 points, +1 rather than -1.)
   const perGame = (err) => Math.max(1, Math.round(2 / err));
 
+  const SAME = 0.005; // two choices that read the same in hundredths are equally good, so the one chosen was right
   // The options of a cube decision, best first, in points for whoever decides.
   function choices(e) {
     const a = e.rec.a, d = e.kind === 'double' ? a : e.of && e.of.a;
@@ -377,12 +378,12 @@
     else if (!d) return [];
     else if (e.kind === 'double') o = [{ t: 'Double', q: Math.min(d.dt, d.dp), take: d.take, played: true }, { t: 'Roll on', q: d.nd }];
     else o = [{ t: 'Take', q: -d.dt, played: e.kind === 'take' }, { t: 'Drop', q: -d.dp, played: e.kind === 'drop' }];
-    if (e.kind !== 'nodouble') { o.sort((x, y) => y.q - x.q); o[0].best = true; o.forEach((x) => { x.d = x.q - o[0].q; }); }
+    if (e.kind !== 'nodouble') { o.sort((x, y) => (Math.abs(x.q - y.q) < SAME ? !!y.played - !!x.played : y.q - x.q)); o[0].best = true; o.forEach((x) => { x.d = x.q - o[0].q; }); }
     return o;
   }
 
   // What to call a cube decision.
-  const verdictOn = (e) => { const ok = e.err < LIMITS.good, a = e.rec.a; return e.kind === 'nodouble' ? 'Missed double' : e.kind === 'double' ? (ok ? 'Right to double' : a && a.nd > a.dp ? 'Too good to double' : 'Too early') : e.kind === 'take' ? (ok ? 'Right to take' : 'Better to drop') : ok ? 'Right to drop' : 'Better to take'; };
+  const verdictOn = (e) => { const ok = e.err < LIMITS.good, a = e.rec.a; if (ok && e.err >= SAME) return 'A close call'; return e.kind === 'nodouble' ? 'Missed double' : e.kind === 'double' ? (ok ? 'Right to double' : a && a.nd > a.dp ? 'Too good to double' : 'Too early') : e.kind === 'take' ? (ok ? 'Right to take' : 'Better to drop') : ok ? 'Right to drop' : 'Better to take'; };
 
   // A hint for a second try: first what to look for, then which checker.
   function nudge(e, level) {
