@@ -152,11 +152,12 @@
       sheet.className = big ? 'big' : '';
       sheet.innerHTML = `<header><h2 id="sheet-title" tabindex="-1" autofocus>${esc(title)}</h2><button class="x" data-go="close" aria-label="Close">${icon('x')}</button></header><div class="body">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}`;
       if (!sheet.open) sheet.showModal();
-      const box = sheet.querySelector('.body'), more = () => sheet.classList.toggle('more', box.scrollHeight - box.scrollTop - box.clientHeight > 6);
-      box.scrollTop = 0; box.onscroll = more; more();
+      const box = sheet.querySelector('.body');
+      box.scrollTop = 0; box.onscroll = this.more; this.more();
       paintMedals(sheet);
       $('sheet-title').focus({ preventScroll: true });
     },
+    more() { const box = sheet.querySelector('.body'); if (box) sheet.classList.toggle('more', box.scrollHeight - box.scrollTop - box.clientHeight > 6); }, // a fade at the foot while there is more below
     close() { if (sheet.open) sheet.close(); },
 
     async newMatch(mode) {
@@ -343,9 +344,10 @@
       const g = Store.stats.games, d = Store.stats.dice, n = g.length;
       if (!n) return this.open('Stats', '<p>Finish a game against the computer and your results appear here: wins by opponent, how accurately you play, how lucky you have been, your recent games to review, and a record of every die rolled.</p>', '<button class="btn pri fill" data-go="bot">Play a game</button>');
       const won = g.filter((x) => x.won).length, rated = g.filter((x) => x.acc !== undefined), last = rated.slice(-20), avg = (a) => a.reduce((t, x) => t + x.acc * x.n, 0) / Math.max(1, a.reduce((t, x) => t + x.n, 0));
-      const luck = rated.reduce((t, x) => t + x.luck, 0), low = Math.min(70, Math.floor(Math.min(...last.map((x) => x.acc), 100) / 10) * 10 - 10);
+      const low = Math.min(70, Math.floor(Math.min(...last.map((x) => x.acc), 100) / 10) * 10 - 10);
       const rows = levels().map((l) => { const a = g.filter((x) => x.lvl === l.key); return a.length ? `<tr><td>${esc(l.name)}</td><td class="r">${a.length}</td><td class="r">${pct(a.filter((x) => x.won).length / a.length)}</td></tr>` : ''; }).join('');
-      this.open('Stats', `<div class="nums"><div><b>${n}</b><span>${n === 1 ? 'game' : 'games'}</span></div><div><b>${pct(won / n)}</b><span>won</span></div>${last.length ? `<div><b>${avg(last).toFixed(1)}</b><span>accuracy${last.length > 1 ? `, last ${last.length} games` : ''}</span></div>` : ''}<div><b>${luck >= 0 ? '+' : '−'}${Math.abs(luck).toFixed(1)}</b><span>luck, in points</span></div></div>
+      this.open('Stats', `<div class="nums"><div><b>${n}</b><span>${n === 1 ? 'game' : 'games'}</span></div><div><b>${pct(won / n)}</b><span>won</span></div>${last.length ? `<div><b>${avg(last).toFixed(1)}</b><span>accuracy${last.length > 1 ? `, last ${last.length} games` : ''}</span></div>` : ''}<div><b>${Math.round(Store.book.rating)}</b><span>rating</span></div></div>
+        ${Luck.panel(Store.stats, Store.games())}
         ${this.recent()}
         ${last.length > 2 ? `<div><span class="lab">Accuracy, game by game</span><div class="accs" role="img" aria-label="Accuracy in the last ${last.length} games, oldest first: ${last.map((x) => x.acc.toFixed(0)).join(', ')}">${last.map((x) => `<i title="${x.acc.toFixed(1)}" style="height:${Math.max(4, ((x.acc - low) / (100 - low)) * 100)}%"></i>`).join('')}</div><p class="dim" style="margin-top:6px">Oldest to newest, on a scale from ${low} to 100.</p></div>` : ''}
         <div><span class="lab">By opponent</span><table><tr><th>Opponent</th><th class="r">Games</th><th class="r">Won</th></tr>${rows}</table></div>
@@ -359,10 +361,13 @@
         return `<button data-go="review-game" data-at="${r.at}">${two ? '' : medal(s.level, 36, 'plain')}<span><b>${w}${two ? '' : ` against ${esc(this.level(s.level).name)}`}, ${plural(r.points, 'point')}</b><small>${new Date(r.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}${s.length ? `, match to ${s.length}` : ''}${x && x.acc !== undefined ? `, accuracy ${x.acc.toFixed(1)}` : ''}</small></span><em>Review</em></button>`;
       }).join('')}</div></div>`;
     },
-    diceTable(d, a = 'You', b = 'Computer') {
-      const tot = (x) => x.reduce((t, v) => t + v, 0), y = tot(d.you), t = tot(d.them), sum = (x) => x.reduce((q, v, i) => q + v * (i + 1), 0);
-      const row = (n, u, w) => `<tr><td>${n}</td><td class="r">${u}</td><td class="r">${w}</td></tr>`, p1 = (x, n) => (n ? ((100 * x) / n).toFixed(1) + '%' : '–');
-      return `<div><span class="lab">Dice so far</span><table><tr><th></th><th class="r">${esc(a)}</th><th class="r">${esc(b)}</th></tr>${[1, 2, 3, 4, 5, 6].map((f) => row(`Rolled a ${f}`, p1(d.you[f - 1], y), p1(d.them[f - 1], t))).join('')}${row('Doubles', p1(d.youDoubles, d.youRolls), p1(d.themDoubles, d.themRolls))}${row('Average die', y ? (sum(d.you) / y).toFixed(2) : '–', t ? (sum(d.them) / t).toFixed(2) : '–')}${row('Rolls', d.youRolls, d.themRolls)}</table><p class="dim" style="margin-top:8px">Over many games every number settles at 16.7%, doubles at 16.7%, and the average die at 3.50.</p></div>`;
+    faces(d, a = 'You', b = 'Computer', more = '') { // the share of each number, side by side
+      const tot = (x) => x.reduce((t, v) => t + v, 0), y = tot(d.you), t = tot(d.them), p1 = (x, n) => (n ? ((100 * x) / n).toFixed(1) + '%' : '–');
+      return `<table><tr><th></th><th class="r">${esc(a)}</th><th class="r">${esc(b)}</th></tr>${[1, 2, 3, 4, 5, 6].map((f) => `<tr><td>Rolled a ${f}</td><td class="r">${p1(d.you[f - 1], y)}</td><td class="r">${p1(d.them[f - 1], t)}</td></tr>`).join('')}${more}</table><p class="dim" style="margin-top:8px">Over many games every number settles at 16.7%.</p>`;
+    },
+    diceTable(d, a, b) {
+      const sum = (x) => x.reduce((q, v, i) => q + v * (i + 1), 0), row = (n, f) => `<tr><td>${n}</td><td class="r">${f('you')}</td><td class="r">${f('them')}</td></tr>`, n = (w) => d[w + 'Rolls'];
+      return `<div><span class="lab">Dice so far</span>${this.faces(d, a, b, row('Doubles', (w) => (n(w) ? `${d[w + 'Doubles']} of ${n(w)}` : '–')) + row('Average die', (w) => (n(w) ? (sum(d[w]) / (2 * n(w))).toFixed(2) : '–')) + row('Rolls', n))}</div>`;
     },
     dice() {
       const p = this.play, s = p.s, done = s.phase === 'over', d = { you: [0, 0, 0, 0, 0, 0], them: [0, 0, 0, 0, 0, 0], youRolls: 0, themRolls: 0, youDoubles: 0, themDoubles: 0 };
@@ -435,6 +440,7 @@
       sheet.addEventListener('change', (e) => { const x = e.target; if (x.dataset.s) this.setting(x.dataset.s, x.type === 'checkbox' ? x.checked : x.value); });
       sheet.addEventListener('close', () => { if (this.play.rev && !sheet.open) this.play.rev.closed(); });
       sheet.addEventListener('submit', (e) => e.preventDefault());
+      sheet.addEventListener('toggle', () => this.more(), true); // a folded part was opened
       addEventListener('keydown', (e) => { if (this.screen === 'play' && !sheet.open && !(root.BG.Learn && root.BG.Learn.active)) this.play.key(e); });
       addEventListener('pagehide', () => { if (this.screen === 'play') this.play.save(); });
       document.addEventListener('visibilitychange', () => { if (document.hidden && this.screen === 'play') this.play.save(); });

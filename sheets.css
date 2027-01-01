@@ -29,3 +29,17 @@
   .foes label > span { padding: 11px 4px 7px; gap: 2px; } #foe { margin-top: 8px; }
   #foes legend { margin-bottom: 3px; } #new { row-gap: 10px; } .foes canvas { width: 38px !important; height: 38px !important; } #sheet.more footer::before { height: 16px; }
 }
+
+/* ---------- luck ---------- */
+.luck-h { font: 400 24px/1.15 var(--show); }
+.luck { position: relative; height: 14px; margin: 14px 0 34px; border-radius: 9px; background: #0005; }
+.luck i { position: absolute; top: 0; bottom: 0; }
+.luck .band { background: color-mix(in srgb, var(--ink) 20%, transparent); border-radius: 9px; }
+.luck .zero { left: 50%; width: 2px; margin-left: -1px; background: var(--dim); }
+.luck .you { top: -5px; width: 24px; height: 24px; margin-left: -12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--panel), 0 2px 6px 2px #0008; }
+.luck span { position: absolute; top: calc(100% + 7px); transform: translateX(-50%); font-size: 14px; line-height: 1.2; color: var(--dim); white-space: nowrap; }
+table.plain { margin-bottom: 8px; } table.plain tr > th:first-child { color: var(--ink); }
+summary { min-height: 44px; display: flex; align-items: center; gap: 10px; font-weight: 700; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; width: 9px; height: 9px; margin: -4px 4px 0; border: solid var(--dim); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .15s; } [open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+summary:focus-visible { outline: 3px solid var(--glow); outline-offset: 2px; border-radius: 6px; }
