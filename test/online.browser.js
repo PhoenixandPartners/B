@@ -141,8 +141,11 @@ const RUNS = {
     t.ok(got[0].r.length > 0 && got[0].r.every(([id, w, n], i) => got[1].r[i] && got[1].r[i][0] === id && got[1].r[i][1] === 1 - w && got[1].r[i][2] === n), `results differ ${JSON.stringify(got.map((g) => g.r))}`);
     t.ok(got.every((g) => g.rated === 0 && g.book === 0 && g.games === got[0].r.length && !g.secret), `online games counted against the computer ${JSON.stringify(got)}`);
     for (const uid of ['ann', 'bob']) for (const [id] of got[0].r) t.ok(O.unpackGame(t.world.get(`players/${uid}/games/${id}`)), `the game ${id} of ${uid} cannot be replayed`);
-    // a rematch, asked from the result
+    // the review of an online game, and back to the result
     const [a, b] = t.p.map((v) => v.page);
+    await a.click('[data-go=review]'); await a.waitForFunction(() => BG.App.play.rev && BG.App.play.rev.rep, null, { timeout: 6000 }); t.ok(await a.evaluate(() => BG.App.play.rev.name(0) + BG.App.play.rev.name(1)) === 'YouBen bx/b', 'names in the review');
+    await sleep(300); await a.keyboard.press('Escape'); await a.waitForFunction(() => !BG.App.play.rev && document.getElementById('sheet').open && document.querySelector('#sheet [data-go=next]'), null, { timeout: 6000 }).catch(() => t.ok(false, 'the review did not lead back to the result'));
+    // a rematch, asked from the result
     await a.click('[data-go=next]'); await b.waitForSelector('#fr-say', { timeout: 6000 }).catch(() => {});
     await b.click('#sheet [data-go=next]'); const again = await t.until((x, y) => x.far && y.far && x.status === 'play' && x.mid !== l[0].mid, 'the rematch');
     t.ok(again && again[0].mid === again[1].mid, 'two different rematches');
@@ -202,7 +205,7 @@ const RUNS = {
       const x = await (async () => { for (let i = 0; i < 300; i++) { const q = await t.look(0); if (q.status === 'fault') return q; await sleep(20); } return t.look(0); })();
       t.ok(x.status === 'fault' && x.fault === why, `${why}: ${x.status} ${x.fault}`);
       t.ok(x.board === l[0].board && x.truth === l[0].truth, `${why}: the position changed`);
-      t.ok(/can.t go on/.test(x.card) && /match stops here/.test(x.card), `${why}: the board says "${x.card}"`);
+      t.ok(/can.t go on/.test(x.card) && /Ben bxx\/b|Ben bx/.test(x.card), `${why}: the board says "${x.card}"`);
       t.did[`${why}: ${x.card.slice(26, 110)}`] = 1;
       if (why !== 'gone') t.world.force(at, { ...t.world.get(at), ...JSON.parse(t.world.writes.filter((w) => w.path === at).pop().json) }); keep.offline = false; keep.online();
       await t.p[0].page.click('[data-do=far-quit]'); await t.p[0].page.waitForSelector('#fr', { timeout: 4000 });
@@ -242,6 +245,19 @@ const RUNS = {
     await a.click('[data-go=friend-share]'); await a.click('[data-go=friend-stop]'); await a.click('[data-go=friend-stop]'); await a.waitForSelector('[data-go=friend-on]', { timeout: 6000 }).catch(() => t.ok(false, 'stopping did not finish'));
     const left = [...t.world.docs.keys()].filter((p) => p.startsWith('players/ann')); t.ok(!left.length, `left behind: ${left}`);
     await b.waitForFunction(() => BG.Friend.gone, null, { timeout: 4000 }).catch(() => t.ok(false, 'Ben was not told'));
+    await t.close(); return t;
+  },
+  // No database, signed out, a plain copy, and an answer that takes long: the game works, and the page says why there is no friend.
+  async none(browser, base) {
+    const t = new Table('without the platform'); t.p = [];
+    for (const [none, slow, say] of [['local', 0, /needs the published page/], ['db', 0, /cannot save anything/], ['user', 0, /signed in/], ['', 2500, /Connecting/]]) {
+      const v = await visitor(browser, { world: t.world, uid: 'ann', none, slow, init: none || !slow ? setup : undefined }); t.p.push(v);
+      await v.page.goto(base); await v.page.waitForFunction(() => BG.App.levels().length); await sleep(100); await v.page.click('#fr-go');
+      const text = await v.page.evaluate(() => document.getElementById('fr').innerText); t.ok(say.test(text), `${none || 'slow'}: "${text}"`);
+      if (slow) { await v.page.waitForSelector('[data-go=friend-on]', { timeout: 6000 }).catch(() => t.ok(false, 'it never connected')); continue; }
+      await v.page.click('#sheet [data-go=two]'); await v.page.click('[data-go=begin]'); t.ok(await v.page.evaluate(() => BG.App.screen === 'play' && BG.App.play.s.mode === 'two'), `${none}: two players on one screen`);
+    }
+    t.ok(!t.world.writes.some((w) => w.path.startsWith('players')), 'something was shared without asking');
     await t.close(); return t;
   },
 };

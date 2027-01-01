@@ -147,8 +147,12 @@
     plates(now) {
       super.plates(now);
       if (!this.far) return;
-      const s = this.s, p = 1 - s.you, small = $('plate1').querySelector('.who small'), turn = s.phase === 'double' ? 1 - s.turn : s.turn, off = R.offCount(this.m.board, p);
-      if (small) small.textContent = off ? `${off} off` : s.phase !== 'over' && turn === p ? 'to play' : ''; // no dots: nobody is calculating
+      const s = this.s, offer = this.L && this.L.offer, turn = s.phase === 'over' ? -1 : offer ? 1 - offer.p : s.phase === 'double' ? 1 - s.turn : s.turn;
+      for (const p of [0, 1]) { // no dots: nobody is calculating. And an offer to resign waits for the other side
+        const e = $(p === s.you ? 'plate0' : 'plate1'), small = e.querySelector('.who small'), off = R.offCount(this.m.board, p), t = off ? `${off} off` : turn !== p ? '' : p === s.you ? 'your turn' : 'to play';
+        if (small && small.textContent !== t) small.textContent = t;
+        e.classList.toggle('on', turn === p);
+      }
       const need = this.m.away(s.you);
       $('match').innerHTML = s.length ? `<b>${s.crawford ? 'Crawford game' : `Match to ${s.length}`}</b>You need ${need}` : `<b>Unlimited</b>Game ${s.gameNo}`;
     }
@@ -158,8 +162,8 @@
       const btn = (a, t, pri) => `<button class="btn slim${pri ? ' pri' : ''}" data-do="far-${a}">${t}</button>`;
       if (this.hold && s.phase === 'over') return super.info();
       if (this.showing) return undefined;
-      if (st === 'fault') return box('This match can’t go on', `<p>${F().fault(r.fault)}</p>`, btn('quit', 'End the match', 1));
-      if (st === 'ended') { const by = L.ended ? L.ended.by : s.you; return box('The match has ended', `<p>${by < 0 ? 'The sealed dice for this session are used up.' : by === s.you ? 'You ended it here.' : `${name} ended it here.`} ${F().scoreLine(s)}</p>`, btn('page', `To ${name}’s page`, 1)); }
+      if (st === 'fault') return box('This match can’t go on', `<p>${esc(F().fault(r.fault, true))}</p>`, btn('quit', 'End it', 1));
+      if (st === 'ended') { const by = L.ended ? L.ended.by : s.you; return box('The match has ended', `<p>${by < 0 ? 'The sealed dice for this session are used up.' : by === s.you ? 'You ended it here.' : `${name} ended it here.`} ${F().scoreLine(s)}</p>`, btn('page', 'Leave', 1)); }
       if (r.refused) return box('Not saved', `<p>${F().REFUSED}</p>`);
       const off = r.trouble ? '<p class="far-off">No connection. It goes on by itself once it is back.</p>' : '';
       if (L.offer && L.offer.p !== s.you) { const k = L.offer.kind, n = L.worth(L.offer.p, k); return box(`${name} offers to resign`, `<p>${cap(KIND[k])}: ${plural(n, 'point')} to you.</p>${off}`, btn('y', 'Accept', 1) + btn('n', 'Play on')); }
@@ -216,6 +220,7 @@
     }
     get names() { return this.mt.who; }
     get label() { return `Game ${this.mt.game.gameNo || 1}`; }
+    get decides() { const g = this.mt.game; return g.length > 1 && g.result.matchOver; }
     get bar() { return `<button data-go="cup-unwatch">${root.BG.App.icon('x')}Leave</button>`; } set bar(_) { /* ours */ }
     load() {
       const g = this.mt.game, v = this.view;

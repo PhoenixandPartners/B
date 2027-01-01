@@ -66,7 +66,7 @@
     // Sharing is on: publish, and look for the friend.
     async begin() {
       if (!this.shelf) this.shelf = new O.Shelf(this.db, this.me);
-      this.publish(true);
+      if (this.fresh) this.publish(true); // on a new device the player's own progress comes first, or an empty profile would go out
       if (!this.d.friend) { if (!this.offPeople) this.offPeople = O.listen(this.db.collection('players'), (q) => this.found(q)); return; }
       if (this.offPeople) { this.offPeople(); this.offPeople = null; }
       this.call([this.me, this.d.friend]);
@@ -98,10 +98,11 @@
       this.changed();
     },
     raw() { return O.profile(Store.book, Store.stats, this.d.nick, Date.now(), Date.now()); },
+    synced() { this.fresh = true; if (this.state === 'ready') this.publish(true); }, // store.js has brought the progress up to date
     publish(seenToo) { if (this.on && this.shelf && !this.cannot) this.shelf.publish(this.raw(), seenToo).then(() => { if (this.shelf && this.shelf.refused !== this.saidNo) { this.saidNo = this.shelf.refused; this.changed(); } }); },
     beat() {
       if (document.hidden) return;
-      if (this.state === 'ready') this.publish(true);
+      if (this.state === 'ready') { this.fresh = true; this.publish(true); }
       const p = this.app.play; if (p && p.far && !p.showing && p.busy) p.info(); // "last here" grows older
       this.tile();
     },
@@ -144,7 +145,7 @@
       e.lastChild.innerHTML = this.app.icon('x');
       (s.open ? s : document.body).append(e);
       Sound.play('tick');
-      this.hush = setTimeout(() => e.remove(), 12000);
+      this.hush = setTimeout(() => e.remove(), 9000);
     },
 
     // ---- words
@@ -157,13 +158,13 @@
     terms(c) { return `${c.length === 0 ? 'unlimited play' : c.length === 1 ? 'a single game' : `a match to ${c.length}`}${c.length === 1 ? '' : c.cube ? ', with the doubling cube' : ', without the doubling cube'}`; },
     score(s) { return `${s.score[s.you]}–${s.score[1 - s.you]}`; },
     scoreLine(s) { return s.length === 1 ? '' : `The score was ${this.score(s)}.`; },
-    fault(f) {
+    fault(f, short) {
       const n = this.name, t = {
         link: `A roll could not be checked: what ${n}’s page sent does not fit the dice it sealed at the start.`, rewrite: `${n}’s earlier moves were changed after they had been sent.`,
         terms: `${n}’s page has changed what this match is played to.`, broken: `What arrived from ${n} cannot be read.`, turn: `${n}’s page played out of turn.`, move: `${n}’s page sent a move the rules do not allow.`,
         gone: `${n} has removed this match.`, own: 'Your own moves no longer fit together. The match may have been open on two of your devices at once.',
       };
-      return `${t[f && f.why] || t.broken} The match stops here. Games already finished still count.`;
+      return short ? t[f && f.why] || t.broken : `${t[f && f.why] || t.broken} The match stops here. Games already finished still count.`;
     },
 
     // ---- the home screen
@@ -198,11 +199,11 @@
       const r = this.room, c = r && r.cur, s = r && r.core && r.core.s;
       const sig = JSON.stringify([this.state, this.on, this.d.friend, this.d.nick, this.name, this.names, this.people, this.him, this.gone, this.seen(), r && [r.status, r.inv, r.notice, r.turn, r.trouble, r.synced, c && c.mid, s && [s.score, s.gameNo, s.phase], r.fault], this.games && this.games.map((g) => g.id), this.fetching, this.more, this.refused, this.d.results && this.d.results.length, this.say, Store.stats.games.length]);
       if (sig === this.sig) return;
-      const again = !!this.sig, scroll = $('sheet').querySelector('.body'), top = scroll.scrollTop, field = $('fr-nick'), typed = field && field.value, at = document.activeElement, had = at && box.parentElement.parentElement.contains(at) && at.dataset.go, k = had && at.dataset.k;
+      const again = !!this.sig, scroll = $('sheet').querySelector('.body'), top = scroll.scrollTop, field = $('fr-nick'), typed = field && field.value, at = document.activeElement, writing = at === field && field, had = at && box.parentElement.parentElement.contains(at) && at.dataset.go, k = had && at.dataset.k;
       this.sig = sig;
       const [body, foot] = this.state !== 'ready' && !(this.on && this.d.friend && r && r.core) ? this.away() : !this.on ? this.offer() : !this.d.friend ? this.search() : this.both();
       box.replaceChildren(...body.filter(Boolean)); $('fr-foot').replaceChildren(...foot.filter(Boolean));
-      if (typed !== undefined && typed !== null && $('fr-nick')) $('fr-nick').value = typed;
+      if (typed !== undefined && typed !== null && $('fr-nick')) { $('fr-nick').value = typed; if (writing) $('fr-nick').focus(); }
       a.paintMedals(box);
       if (again) { scroll.scrollTop = top; if (had) { const to = [...$('sheet').querySelectorAll(`[data-go="${had}"]`)].find((x) => x.dataset.k === k); if (to) to.focus({ preventScroll: true }); } }
       a.more();
@@ -273,10 +274,10 @@
       const sum = (o) => Object.values(o).reduce((t, x) => t + x, 0), tiers = T.LIST.reduce((t, x) => t + x.goals.length, 0), won = (o) => Object.values(o).reduce((t, x) => t + x[0], 0), acc = (p) => (p.acc === null ? '–' : p.acc.toFixed(1));
       const rows = [
         row('Rating', [el('b', String(Math.round(a.rating))), spark(a.curve)], [el('b', String(Math.round(b.rating))), spark(b.curve)], '.top'),
-        row('Accuracy, last 20 games', acc(a), acc(b)),
-        row(`Trophies, of ${tiers}`, String(sum(a.got)), String(sum(b.got))),
+        row('Recent accuracy', acc(a), acc(b)),
+        row('Trophies', `${sum(a.got)} of ${tiers}`, `${sum(b.got)} of ${tiers}`),
         row('Cups won', String(won(a.cups)), String(won(b.cups))),
-        row('Won against the computer', a.games ? `${a.wins} of ${a.games}` : '–', b.games ? `${b.wins} of ${b.games}` : '–'),
+        row('Games won', a.games ? `${a.wins} of ${a.games}` : '–', b.games ? `${b.wins} of ${b.games}` : '–'),
       ];
       for (const l of this.app.levels()) {
         const x = a.by[l.key], y = b.by[l.key];
@@ -306,7 +307,7 @@
       const n = this.more ? l.length : 6;
       return el('div', [el('ul.fr-games', l.slice(0, n).map(({ id, g }) => {
         const r = g.result, won = r.winner === g.you, foe = g.level === 'friend' ? 'you' : this.app.level(g.level).name;
-        return el('li', [g.level === 'friend' ? el('i.fr-us') : this.medal(g.level, 'plain', 34), el('span', [el('b', `${won ? 'Won' : 'Lost'} against ${foe}`), el('small', `${plural(r.points, 'point')}${g.length > 1 ? `, in a match to ${g.length}` : ''}, ${day(r.at)}`)]),
+        return el('li', [g.level === 'friend' ? el('i.fr-us') : this.medal(g.level, 'plain', 34), el('span', [el('b', `${won ? 'Won' : 'Lost'} against ${foe}`), el('small', `${plural(r.points, 'point')}${g.length > 1 ? `, match to ${g.length}` : ''}, ${day(r.at).replace(' ', '\u00a0')}`)]),
           btn('Watch', 'friend-watch', 'slim', { 'data-k': id, 'aria-label': `Watch: ${won ? 'won' : 'lost'} against ${foe}, ${day(r.at)}` }), btn('Review', 'friend-review', 'slim', { 'data-k': id, 'aria-label': `Review: ${won ? 'won' : 'lost'} against ${foe}, ${day(r.at)}` })]);
       })), l.length > n && el('button.fr-link', `Show all ${l.length}`, { type: 'button', 'data-go': 'friend-more' })]);
     },
@@ -390,7 +391,7 @@
       if (kind) { this.app.close(); return p.far && p.mine() ? p.act(`g${kind}`) : undefined; }
       const list = [1, 2, 3].filter((k) => L.mayResign(me, k) && (k === 1 || L.worth(me, k) > L.worth(me, k - 1)));
       this.app.open('Resign this game?', '<div id="fr-res"></div>', '<button class="btn pri fill" data-go="close">Keep playing</button>');
-      $('fr-res').replaceChildren(el('p', L.settled(me, list[0]) ? `${this.name} gets ${plural(L.worth(me, list[0]), 'point')}.` : `Choose what you offer. ${this.name} can accept it, or play on.`), el('.opts', list.map((k) => btn(`${L.settled(me, k) && list.length === 1 ? 'Resign' : `Resign ${KIND[k]}`}, ${plural(L.worth(me, k), 'point')}`, 'friend-give', '', { 'data-k': k }))));
+      $('fr-res').replaceChildren(el('p', L.settled(me, list[0]) ? `${this.name} gets ${plural(L.worth(me, list[0]), 'point')}.` : `Choose what you offer. ${this.name} can accept it, or play on.`), el('.opts', list.map((k) => btn(`${list.length === 1 ? 'Resign' : KIND[k][0].toUpperCase() + KIND[k].slice(1)}, ${plural(L.worth(me, k), 'point')}`, 'friend-give', '', { 'data-k': k }))));
       return undefined;
     },
     end() {
@@ -426,7 +427,7 @@
     async turnOn() {
       if (this.busy || this.state !== 'ready') return;
       const nick = O.clean($('fr-nick') && $('fr-nick').value);
-      this.busy = true; this.sig = ''; this.paint();
+      this.busy = true; this.fresh = true; this.sig = ''; this.paint();
       try { await this.priv.save({ on: true, nick }); } catch (e) { if (e && e.code === 'invalid_argument') this.cannot = true; } // it is on in this browser; the copy elsewhere follows
       this.shelf = new O.Shelf(this.db, this.me);
       await this.begin();

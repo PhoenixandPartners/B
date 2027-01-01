@@ -470,7 +470,7 @@
       let back = ''; // a refresh in the middle of a game goes straight back to it
       try { back = sessionStorage.getItem('backgammon.playing') || ''; } catch (_) { /* start at home */ }
       if (back === '1' && Store.loadMatch()) this.resume(); else if (back === 'friend' && Friend.resume()) { /* back at the online match */ } else if (!(back === 'cup' || back === 'table') || !Cups.resume(back)) this.home();
-      Store.onSync = () => { if (this.screen === 'home' && !sheet.open && !(root.BG.Learn && root.BG.Learn.active)) { this.look(); this.home(); } };
+      Store.onSync = () => { Friend.synced(); if (this.screen === 'home' && !sheet.open && !(root.BG.Learn && root.BG.Learn.active)) { this.look(); this.home(); } };
       const sized = new ResizeObserver(() => this.fit()); sized.observe(app); sized.observe($('probe'));
       document.fonts && document.fonts.ready.then(() => this.fit());
       document.addEventListener('click', (e) => {

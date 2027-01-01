@@ -9,7 +9,8 @@ const serve = (root, port = 0) => new Promise((ok) => {
   s.listen(port, '127.0.0.1', () => ok(s));
 });
 
-function inPage({ uid, names, none, slow }) { // runs before the page's own scripts
+function inPage({ uid, names, none, slow }) { // runs before the page's own scripts. none: 'local' no platform at all, 'db' no database, 'user' signed out
+  if (none === 'local') return;
   const heard = {}; let n = 0;
   window.__heard = (id, ok, v) => { const l = heard[id]; if (l) (ok ? l[0](snap(v)) : l[1] && l[1](Object.assign(new Error(v), { code: v }))); };
   const freeze = (x) => { if (x && typeof x === 'object') { Object.freeze(x); Object.values(x).forEach(freeze); } return x; };
@@ -23,7 +24,7 @@ function inPage({ uid, names, none, slow }) { // runs before the page's own scri
     collection: (p) => query({ col: p, where: [], order: null, n: 0 }),
   };
   const user = { id: async () => uid, profiles: async (ids) => Object.fromEntries(ids.map((i) => [i, { name: names[i] || null }])) };
-  window.claude = { use: async (what) => { if (slow) await new Promise((r) => setTimeout(r, slow)); return none ? null : what === 'db' ? db : what === 'user' ? user : null; } };
+  window.claude = { use: async (what) => { if (slow) await new Promise((r) => setTimeout(r, slow)); return none === what ? null : what === 'db' ? db : what === 'user' ? user : null; } };
 }
 
 // One person's browser. o: {world, uid, names, client: options for Client, none, slow, context, init}
