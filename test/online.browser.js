@@ -1,6 +1,6 @@
 // Two people, two browsers, one match: plays the online game through the real pages against a
 // shared fake database that enforces the access rules (fakedb.js, fakepage.js). Needs Playwright:
-// VIEW=3d plays on the 3D board, which is slow without a graphics card.
+// VIEW=3d plays on the 3D board, which is slow without a graphics card; VIEW=mix gives Anna the flat board and Ben the 3D one.
 //   node test/online.browser.js [match | away | trouble | tamper | look | words | none ...]   (all of them by default)
 const path = require('node:path');
 const { World } = require('./fakedb.js'), { serve, visitor } = require('./fakepage.js'), O = require('../js/online.js');
@@ -11,7 +11,7 @@ const ROOT = process.env.SITE || path.join(__dirname, '..'), sleep = (ms) => new
 const NAMES = { ann: 'Anna', bob: 'Ben <b>x</b>' }, FAST = { delay: () => 2 + Math.random() * 12 };
 let seed = +(process.env.SEED || 7); const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 
-const VIEW = process.env.VIEW || '2d', SLOW = VIEW === '3d' ? 9 : 1;
+const VIEW = process.env.VIEW || '2d', SLOW = VIEW === '2d' ? 1 : 9;
 const hands = (view) => { // before the page's own scripts: no waiting, and a hand that plays
   if (location.protocol === 'about:') return;
   if (!localStorage.getItem('backgammon.v2.settings')) localStorage.setItem('backgammon.v2.settings', JSON.stringify({ speed: 'instant', coach: 'off', view, sound: false, last: { mode: 'bot', level: 'bibi', length: 3, cube: true, side: 'light' } }));
@@ -19,7 +19,7 @@ const hands = (view) => { // before the page's own scripts: no waiting, and a ha
   window.look = () => {
     const F = BG.Friend, r = F.room, p = BG.App.play, s = p.m && p.m.s, c = r && r.cur, t = r && r.core && r.core.s, sh = document.getElementById('sheet');
     return {
-      screen: BG.App.screen, far: p.far, sheet: sh.open ? sh.querySelector('h2').textContent : '', status: r ? r.status : 'none', fault: r && r.fault && r.fault.why, synced: !!r && r.synced, trouble: !!r && r.trouble, mine: p.far && !p.busy && !p.showing && p.mine(), busy: p.busy, hold: !!p.hold, showing: !!p.showing,
+      screen: BG.App.screen, far: p.far, solid: p.view.solid, sheet: sh.open ? sh.querySelector('h2').textContent : '', status: r ? r.status : 'none', fault: r && r.fault && r.fault.why, synced: !!r && r.synced, trouble: !!r && r.trouble, mine: p.far && !p.busy && !p.showing && p.mine(), busy: p.busy, hold: !!p.hold, showing: !!p.showing,
       phase: s && s.phase, turn: s && s.turn, you: s && s.you, draft: s ? s.steps.map((x) => [x.from, x.to]) : [], offer: !!(p.L && p.L.offer), what: r && r.core ? r.core.waits() : null, board: s && s.board,
       acts: c && r.core && r.acts ? r.acts.map((x) => x.length) : null, truth: t && JSON.stringify([t.board, t.score, t.cube, t.owner, t.turn, t.phase, t.dice, t.gameNo, t.crawford, t.games.length, r.core.n]), score: t && t.score, over: !!(t && t.result && t.result.matchOver), mid: c && c.mid,
       shut: !!(s && s.log.length && s.log[s.log.length - 1].t === 'skip'), card: document.getElementById('card').innerText.replace(/\s+/g, ' '), tile: (document.getElementById('fr-go') || { innerText: '' }).innerText.replace(/\s+/g, ' '), shown: c && c.shown,
@@ -42,14 +42,14 @@ const hands = (view) => { // before the page's own scripts: no waiting, and a ha
     return 'moved';
   };
 };
-const setup = `(${hands})('${VIEW}')`;
+const setup = (i) => `(${hands})('${VIEW === 'mix' ? ['2d', '3d'][i] : VIEW}')`;
 
 class Table {
   constructor(name, o = {}) { Object.assign(this, { name, bad: [], did: {}, want: new Set(), world: new World() }, o); Table.last = this; }
   ok(c, t) { if (!c) this.bad.push(t); return !!c; }
   async open(browser, base, more = {}) {
     this.base = base;
-    this.p = await Promise.all(['ann', 'bob'].map((uid, i) => visitor(browser, { world: this.world, uid, names: NAMES, client: { ...FAST, ...(more[uid] || {}) }, init: setup, context: { viewport: i ? { width: 390, height: 844 } : { width: 844, height: 390 } } })));
+    this.p = await Promise.all(['ann', 'bob'].map((uid, i) => visitor(browser, { world: this.world, uid, names: NAMES, client: { ...FAST, ...(more[uid] || {}) }, init: setup(i), context: { viewport: i ? { width: 390, height: 844 } : { width: 844, height: 390 } } })));
     await Promise.all(this.p.map((v) => this.load(v)));
     return this;
   }
@@ -153,6 +153,7 @@ const RUNS = {
     await a.click('[data-go=next]'); await b.waitForSelector('#fr-say', { timeout: 6000 }).catch(() => {});
     await b.click('#sheet [data-go=next]'); const again = await t.until((x, y) => x.far && y.far && x.status === 'play' && x.mid !== l[0].mid, 'the rematch');
     t.ok(again && again[0].mid === again[1].mid, 'two different rematches');
+    t.ok(again && again.every((x, i) => x.solid === (VIEW === '3d' || (VIEW === 'mix' && i === 1))), 'not the boards that were chosen');
     // some matches have no double or no offer in them: then the rematch goes on until everything was reloaded in
     const places = ['opening, theirs', ...['roll', 'move', 'half a move', 'double', 'offer'].map((x) => `${x}, mine`), ...['roll', 'link', 'move', 'double', 'offer', 'over'].map((x) => `${x}, theirs`)], missing = () => places.filter((k) => !t.did[k] || (!k.startsWith('opening') && !t.did[`both at once, ${k}`]));
     if (again && missing().length) { t.did['needed the rematch for'] = missing().join('; '); await t.play({ reloads: true, resigns: true, enough: () => !missing().length }); }
@@ -283,7 +284,7 @@ const RUNS = {
   async none(browser, base) {
     const t = new Table('without the platform'); t.p = [];
     for (const [none, slow, say] of [['local', 0, /needs the published page/], ['db', 0, /cannot save anything/], ['user', 0, /signed in/], ['', 2500, /Connecting/]]) {
-      const v = await visitor(browser, { world: t.world, uid: 'ann', none, slow, init: none || !slow ? setup : undefined }); t.p.push(v);
+      const v = await visitor(browser, { world: t.world, uid: 'ann', none, slow, init: none || !slow ? setup(0) : undefined }); t.p.push(v);
       await v.page.goto(base); await v.page.waitForFunction(() => BG.App.levels().length); await sleep(100); await v.page.click('#fr-go');
       const text = await v.page.evaluate(() => document.getElementById('fr').innerText); t.ok(say.test(text), `${none || 'slow'}: "${text}"`);
       if (slow) { await v.page.waitForSelector('[data-go=friend-on]', { timeout: 6000 }).catch(() => t.ok(false, 'it never connected')); continue; }
