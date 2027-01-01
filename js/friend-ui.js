@@ -66,6 +66,7 @@
     // Sharing is on: publish, and look for the friend.
     async begin() {
       if (!this.shelf) this.shelf = new O.Shelf(this.db, this.me);
+      this.ship(); // what was left when the page was closed
       if (this.fresh) this.publish(true); // on a new device the player's own progress comes first, or an empty profile would go out
       if (!this.d.friend) { if (!this.offPeople) this.offPeople = O.listen(this.db.collection('players'), (q) => this.found(q)); return; }
       if (this.offPeople) { this.offPeople(); this.offPeople = null; }
@@ -102,7 +103,7 @@
     publish(seenToo) { if (this.on && this.shelf && !this.cannot) this.shelf.publish(this.raw(), seenToo).then(() => { if (this.shelf && this.shelf.refused !== this.saidNo) { this.saidNo = this.shelf.refused; this.changed(); } }); },
     beat() {
       if (document.hidden) return;
-      if (this.state === 'ready') { this.fresh = true; this.publish(true); }
+      if (this.state === 'ready') { this.fresh = true; this.publish(true); if (this.on && this.shelf && !this.cannot) this.ship(); }
       const p = this.app.play; if (p && p.far && !p.showing && p.busy) p.info(); // "last here" grows older
       this.tile();
     },
@@ -110,10 +111,11 @@
 
     // ---- my own games, for the friend to watch
     id(at) { return `g${at.toString(36)}`; },
-    played(g) { if (!this.on || !this.shelf || this.cannot) return; this.shelf.share(this.id(g.result.at), O.packGame(g)).then(() => this.shelf && this.shelf.prune(KEEP)); this.publish(); },
+    played(g) { if (!this.on || !this.shelf || this.cannot) return; this.ship(this.id(g.result.at), O.packGame(g)); this.publish(); },
+    ship(id, rec) { const s = this.shelf; s.send(this.priv, id, rec).then(() => { if (id && s === this.shelf) s.prune(KEEP); }); },
     judged() { clearTimeout(this.soon); this.soon = setTimeout(() => this.publish(), 3000); }, // the accuracy has come in
     finished(s, r) { // a game of the online match, seen from here; the time is the one in the results
-      if (this.shelf) this.shelf.share(r.id, O.packGame({ ...s, result: { ...s.result, at: r.at }, side: 'light' })).then(() => this.shelf && this.shelf.prune(KEEP));
+      if (this.shelf) this.ship(r.id, O.packGame({ ...s, result: { ...s.result, at: r.at }, side: 'light' }));
     },
 
     // ---- something happened
@@ -466,7 +468,7 @@
       try {
         await this.leaveMatch();
         if (!this.cannot) await this.shelf.wipe();
-        await this.priv.save({ on: false, friend: null, cur: null }).catch((e) => { if (!this.cannot) throw e; });
+        await this.priv.save({ on: false, friend: null, cur: null, due: [] }).catch((e) => { if (!this.cannot) throw e; });
       } catch (_) { if (this.room) this.room.on = true; b.disabled = false; b.textContent = 'Stop'; delete b.dataset.sure; $('fr-err').textContent = 'Not everything could be deleted. Check the connection and try again.'; return; }
       this.drop(); this.shelf = null; this.cannot = false; this.page();
     },

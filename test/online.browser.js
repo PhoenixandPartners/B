@@ -1,6 +1,6 @@
 // Two people, two browsers, one match: plays the online game through the real pages against a
 // shared fake database that enforces the access rules (fakedb.js, fakepage.js). Needs Playwright:
-//   node test/online.browser.js [match | away | trouble | tamper | look ...]   (all of them by default)
+//   node test/online.browser.js [match | away | trouble | tamper | look | words | none ...]   (all of them by default)
 const path = require('node:path');
 const { World } = require('./fakedb.js'), { serve, visitor } = require('./fakepage.js'), O = require('../js/online.js');
 let pw;
@@ -20,7 +20,7 @@ const setup = () => { // before the page's own scripts: no waiting, and a hand t
       screen: BG.App.screen, far: p.far, sheet: sh.open ? sh.querySelector('h2').textContent : '', status: r ? r.status : 'none', fault: r && r.fault && r.fault.why, synced: !!r && r.synced, trouble: !!r && r.trouble, mine: p.far && !p.busy && !p.showing && p.mine(), busy: p.busy, hold: !!p.hold, showing: !!p.showing,
       phase: s && s.phase, turn: s && s.turn, you: s && s.you, draft: s ? s.steps.map((x) => [x.from, x.to]) : [], offer: !!(p.L && p.L.offer), what: r && r.core ? r.core.waits() : null, board: s && s.board,
       acts: c && r.core && r.acts ? r.acts.map((x) => x.length) : null, truth: t && JSON.stringify([t.board, t.score, t.cube, t.owner, t.turn, t.phase, t.dice, t.gameNo, t.crawford, t.games.length, r.core.n]), score: t && t.score, over: !!(t && t.result && t.result.matchOver), mid: c && c.mid,
-      card: document.getElementById('card').innerText.replace(/\s+/g, ' '), tile: (document.getElementById('fr-go') || { innerText: '' }).innerText.replace(/\s+/g, ' '), shown: c && c.shown,
+      shut: !!(s && s.log.length && s.log[s.log.length - 1].t === 'skip'), card: document.getElementById('card').innerText.replace(/\s+/g, ' '), tile: (document.getElementById('fr-go') || { innerText: '' }).innerText.replace(/\s+/g, ' '), shown: c && c.shown,
     };
   };
   // One thing the person to play does. `half` leaves the turn with one checker moved.
@@ -42,7 +42,7 @@ const setup = () => { // before the page's own scripts: no waiting, and a hand t
 };
 
 class Table {
-  constructor(name, o = {}) { Object.assign(this, { name, bad: [], did: {}, world: new World() }, o); }
+  constructor(name, o = {}) { Object.assign(this, { name, bad: [], did: {}, want: new Set(), world: new World() }, o); Table.last = this; }
   ok(c, t) { if (!c) this.bad.push(t); return !!c; }
   async open(browser, base, more = {}) {
     this.base = base;
@@ -83,13 +83,14 @@ class Table {
     }
   }
   // Play until the match is over. `reloads`: try one on each side, and on both, in every phase there is.
-  async play({ reloads, calm, resigns, limit = 20000, ms = 52000, during } = {}) {
-    const end = Date.now() + ms, want = new Set(), tried = (k) => { if (want.has(k)) return false; want.add(k); return true; };
+  async play({ reloads, calm, resigns, limit = 20000, ms = 100000, during, enough = () => false } = {}) {
+    const end = Date.now() + ms, want = this.want, tried = (k) => { if (want.has(k)) return false; want.add(k); return true; };
     let quiet = Date.now(), last = '';
     for (let n = 0; n < limit && Date.now() < end; n++) {
       const l = await this.both(), now = JSON.stringify([l[0].acts, l[1].acts, l.map((x) => [x.phase, x.hold, x.busy, x.draft.length, x.sheet, x.shown])]);
       if (l[0].acts && l[1].acts && l[0].acts.join() === l[1].acts.join()) this.ok(l[0].truth === l[1].truth, `the two copies differ: ${l[0].truth} | ${l[1].truth}`);
       if (l.some((x) => x.status === 'fault')) { this.ok(false, `fault: ${l.map((x) => x.fault)}`); return l; }
+      if (enough()) return l;
       if (during && await during(n, l)) continue;
       if (l.every((x) => x.status === 'over' && x.hold && x.sheet)) return l;
       let did = '';
@@ -133,7 +134,7 @@ const RUNS = {
     if (alone) { t.ok(/Rolling|Waiting for Anna/.test(alone[1].card), `while waiting: "${alone[1].card}"`); await t.reload([1], 'opening, theirs'); await t.until((x, y) => y.phase === 'opening' && /Waiting for Anna/.test(y.card), 'told who is awaited', 9000); }
     t.p[0].client.online(); await t.until((x, y) => x.far && y.far && x.phase === 'move' && y.phase === 'move', 'the opening roll');
     const l = await t.play({ reloads: true, resigns: true });
-    for (const k of ['opening, theirs', ...['roll', 'move', 'half a move', 'double', 'offer'].map((x) => `${x}, mine`), ...['roll', 'link', 'move', 'double', 'offer', 'over'].map((x) => `${x}, theirs`)]) t.ok(t.did[k] && (k[0] === 'o' && k[1] === 'p' || t.did[`both at once, ${k}`]), `no reload was tried in “${k}”`);
+    if (!t.ok(l.every((x) => x.status === 'over'), 'the match is not over')) { await t.close(); return t; }
     t.ok(l[0].score.join() === l[1].score.join() && Math.max(...l[0].score) === 5, `score ${l[0].score}`);
     t.secrets();
     // what is left behind: results on both sides, mirrored, and the same games to watch
@@ -149,7 +150,11 @@ const RUNS = {
     await a.click('[data-go=next]'); await b.waitForSelector('#fr-say', { timeout: 6000 }).catch(() => {});
     await b.click('#sheet [data-go=next]'); const again = await t.until((x, y) => x.far && y.far && x.status === 'play' && x.mid !== l[0].mid, 'the rematch');
     t.ok(again && again[0].mid === again[1].mid, 'two different rematches');
-    await t.close(); return t;
+    // some matches have no double or no offer in them: then the rematch goes on until everything was reloaded in
+    const places = ['opening, theirs', ...['roll', 'move', 'half a move', 'double', 'offer'].map((x) => `${x}, mine`), ...['roll', 'link', 'move', 'double', 'offer', 'over'].map((x) => `${x}, theirs`)], missing = () => places.filter((k) => !t.did[k] || (!k.startsWith('opening') && !t.did[`both at once, ${k}`]));
+    if (again && missing().length) { t.did['needed the rematch for'] = missing().join('; '); await t.play({ reloads: true, resigns: true, enough: () => !missing().length }); }
+    for (const k of missing()) t.ok(false, `no reload was tried in “${k}”`);
+    t.secrets(); await t.close(); return t;
   },
   // Without the cube every turn can be played while the other person is away: only one page is ever open.
   async away(browser, base) {
@@ -161,6 +166,7 @@ const RUNS = {
     for (; Date.now() < end; turns++) {
       const pg = t.p[now].page; let x;
       for (let i = 0; i < 400; i++) { x = await t.look(now); if (x.status === 'over' || (!x.mine && !x.showing && x.what.p === 1 - now && t.world.get(`players/${t.p[now].uid}/matches/${x.mid}`).acts.length === x.acts[now === 0 ? 0 : 1])) break; if (x.mine) await pg.evaluate((o) => hand(o), { x: 0.9, calm: true }); else await sleep(10); }
+      t.ok(x.status === 'over' || x.what.what !== 'link' || x.shut, `turn ${turns} had to wait for the other page in the middle`);
       if (!t.ok(x.status === 'over' || !x.mine, `turn ${turns} got stuck: ${JSON.stringify({ ...x, truth: 0, board: 0 })}`) || x.status === 'over') break;
       await pg.goto('about:blank'); now = 1 - now; // the other one comes by later, in a fresh page
       await t.load(t.p[now]); await t.p[now].page.waitForFunction(() => BG.App.play.far && BG.Friend.room.synced, null, { timeout: 8000 }).catch(() => t.ok(false, 'not back at the board'));
@@ -238,6 +244,9 @@ const RUNS = {
     await b.evaluate(() => { const r = BG.App.play.rev; r.exit ? r.exit() : BG.Friend.back(); }); await b.waitForSelector('#fr', { timeout: 5000 });
     // a name that is markup stays text
     t.ok(await a.evaluate(() => { BG.App.home(); BG.Friend.page(); return document.querySelectorAll('#sheet b b').length === 0 && !/</.test(BG.Friend.name) && /^Ben/.test(BG.Friend.name); }), 'a name was taken as markup');
+    // a game that ends without a connection is shared once the page is opened again
+    const mine = () => [...t.world.docs.keys()].filter((p) => p.startsWith('players/ann/games/')).length, had = mine(); t.p[0].client.offline = true; await games(a, 1); await sleep(150); t.ok(mine() === had, 'shared without a connection?');
+    t.p[0].client.online(); await t.load(t.p[0]); for (let i = 0; i < 100 && mine() === had; i++) await sleep(30); t.ok(mine() === had + 1, 'a game that could not be shared at once was never shared'); await a.click('#fr-go');
     // Ben can only look
     t.p[1].client.refuse = true; await b.evaluate(() => { BG.Friend.shelf.last = ''; BG.Friend.publish(true); }); await b.waitForFunction(() => /You can look, but this account cannot save here\. Ask the owner to make you an Editor\./.test(document.getElementById('fr').innerText), null, { timeout: 4000 }).catch(() => t.ok(false, 'nobody said that saving is refused'));
     t.ok(!(await b.$('[data-go=friend-ask]')) && await b.$('.fr-games li'), 'read-only: an invitation is offered, or the games are gone'); t.p[1].client.refuse = false;
@@ -246,6 +255,26 @@ const RUNS = {
     const left = [...t.world.docs.keys()].filter((p) => p.startsWith('players/ann')); t.ok(!left.length, `left behind: ${left}`);
     await b.waitForFunction(() => BG.Friend.gone, null, { timeout: 4000 }).catch(() => t.ok(false, 'Ben was not told'));
     await t.close(); return t;
+  },
+  // Declining, a word from the match during a game against the computer, every roll checked, ending the match.
+  async words(browser, base) {
+    const t = await new Table('declining, being told, checking, ending').open(browser, base); await t.friends();
+    const [a, b] = t.p.map((v) => v.page), says = (p, sel, re, what) => p.waitForFunction(([q, x]) => { const e = document.querySelector(q); return e && new RegExp(x).test(e.innerText); }, [sel, re.source], { timeout: 6000 }).catch(async () => t.ok(false, `${what}: "${await p.evaluate((q) => (document.querySelector(q) || { innerText: 'nothing' }).innerText, sel)}"`));
+    const ask = async () => { await a.click('[data-go=friend-ask]'); await a.click('[data-go=friend-send]'); };
+    await ask(); await b.evaluate(() => { BG.App.close(); BG.App.begin({ mode: 'bot', level: 'bibi', length: 3, cube: true }); BG.Friend.told = ''; BG.Friend.tell(); });
+    await says(b, '#fr-say', /Anna asks you for a match/, 'the invitation during another game'); await b.click('#fr-say [data-go=friend]');
+    await b.click('[data-go=friend-no]'); await says(a, '#fr', /can.t play just now/, 'the answer no'); t.ok((await t.both()).every((x) => x.status === 'none'), 'something is left of the invitation');
+    await ask(); await b.click('[data-go=friend-yes]'); await t.until((x, y) => x.far && y.far && x.phase === 'move' && !x.showing && !y.showing, 'the board');
+    for (let n = 0, l = await t.both(); n < 300 && (!l[0].mine || l[0].acts[1] < 4); n++) { for (const i of [0, 1]) if (l[i].mine) await t.p[i].page.evaluate((o) => hand(o), { x: 0.9, calm: true }); await sleep(15); l = await t.both(); }
+    // Ben goes to a game against the computer; Anna moves; Ben hears of it there, and both matches are kept apart
+    await b.evaluate(() => { BG.App.home(); BG.App.begin({ mode: 'bot', level: 'bibi', length: 3, cube: true }); });
+    const due = async () => { const w = (await t.look(1)).what; return w.p === 1 && /roll|move|double/.test(w.what); };
+    for (let n = 0; n < 300 && !await due(); n++) { await a.evaluate((o) => hand(o), { x: 0.9, calm: true }); await sleep(20); }
+    await says(b, '#fr-say', /Anna has played. It is your turn./, 'the turn during another game'); t.ok(await b.evaluate(() => BG.App.play.s.mode === 'bot' && BG.Store.loadMatch().level === 'bibi'), 'the game against the computer is gone');
+    await b.click('#fr-say [data-go=friend-board]'); t.ok((await t.until((x, y) => y.far && y.mine, 'back at the board'))[1].status === 'play', 'not playing');
+    await b.evaluate(() => BG.Friend.dice()); await b.click('[data-go=friend-check]'); await says(b, '#sheet', /All [0-9]+ rolls of this match follow from/, 'checking the dice'); t.did[(await b.evaluate(() => document.getElementById('sheet').innerText)).replace(/\s+/g, ' ').slice(0, 400)] = 1; await b.click('#sheet .x');
+    await a.evaluate(() => BG.Friend.end()); await a.click('[data-go=friend-quit]'); await says(b, '#card', /Anna ended it here/, 'the end'); t.ok((await t.both()).every((x) => x.status === 'ended'), 'not ended on both sides');
+    await b.evaluate(() => BG.App.home()); t.ok(await b.evaluate(() => BG.Store.loadMatch().level === 'bibi' && !/online match|your turn/i.test(document.getElementById('fr-go').innerText)), 'the home screen still calls'); t.secrets(); await t.close(); return t;
   },
   // No database, signed out, a plain copy, and an answer that takes long: the game works, and the page says why there is no friend.
   async none(browser, base) {
@@ -267,7 +296,7 @@ const RUNS = {
   let bad = 0;
   for (const k of list) {
     const t0 = Date.now(); let t;
-    try { t = await RUNS[k](browser, base); } catch (e) { t = { name: k, bad: [e.stack || e.message], did: {} }; }
+    try { t = await RUNS[k](browser, base); } catch (e) { t = Table.last; t.bad.push(e.stack || e.message); for (const v of t.p || []) await v.ctx.close().catch(() => {}); }
     bad += t.bad.length; console.log(`${t.bad.length ? 'FAIL' : 'ok  '} ${t.name} (${((Date.now() - t0) / 1000).toFixed(0)} s)\n       ${JSON.stringify(t.did)}`);
     for (const x of [...new Set(t.bad)].slice(0, 8)) console.log(`       ${x}`);
   }

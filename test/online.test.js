@@ -383,6 +383,17 @@ test('an account that may not write is told so, and nothing breaks', async () =>
   await assert.rejects(b.room.accept()); assert.equal(b.room.refused, true); assert.equal(b.room.status, 'none'); assert.ok(b.room.inv); done(a, b);
 });
 
+test('a finished game waits until it has really been shared', async () => {
+  const world = new World(), games = finished({ games: 3, length: 0 }).map((g, i) => [`game-${i}`, O.packGame(g)]), has = () => [...world.docs.keys()].filter((k) => k.includes('/games/')).length;
+  let kept = null, c = new Client(world, 'anna'), priv = new O.Private(c.db, 'anna', { get: () => kept, set: (d) => { kept = copy(d); } }), s = new O.Shelf(c.db, 'anna'); priv.d.on = true;
+  await s.send(priv, ...games[0]); assert.equal(has(), 1); assert.equal(kept.due.length, 0);
+  c.offline = true; await s.send(priv, ...games[1]); assert.equal(has(), 1); assert.equal(kept.due.length, 1);
+  c.offline = false; c.delay = () => 30; s.send(priv, ...games[2]); c.close(); // the page is closed with both on their way
+  c = new Client(world, 'anna'); priv = new O.Private(c.db, 'anna', { get: () => kept, set: (d) => { kept = copy(d); } }); s = new O.Shelf(c.db, 'anna');
+  await sleep(50); assert.equal(has(), 1); await s.send(priv); assert.equal(has(), games.length); assert.equal(kept.due.length, 0);
+  await priv.save(); assert.ok(!/"due"/.test(JSON.parse(world.writes.filter((w) => w.path === 'data/users/anna/online').pop().json).json), 'only this browser needs the list');
+});
+
 test('sharing can be taken back completely', async () => {
   const world = new World(), c = new Client(world, 'anna'), s = new O.Shelf(c.db, 'anna'), d = new Client(world, 'bo'), t = new O.Shelf(d.db, 'bo'), book = T.blank(), stats = { games: [] };
   for (const g of finished({ games: 3, length: 0 })) await s.share('g' + g.result.at, O.packGame(g));
@@ -391,5 +402,6 @@ test('sharing can be taken back completely', async () => {
   assert.equal((await t.list('anna')).length, 3); assert.deepEqual((await t.others()).list.map((x) => x.id), ['anna']); assert.ok((await t.list('anna')).every((x) => O.unpackGame(x.d)));
   assert.equal(await t.share('x', { v: 1 }), true); await assert.rejects(d.db.doc('players/anna/games/x').set({ v: 1 })); await assert.rejects(d.db.doc('data/users/anna/online').get());
   await s.prune(2); assert.equal((await t.list('anna')).length, 2);
-  await s.wipe(); assert.deepEqual([...world.docs.keys()].filter((p) => p.startsWith('players/anna')), []);
+  c.delay = () => 20 * Math.random(); s.share('late', { v: 1 }); s.publish(O.profile(book, stats, 'Ann', 3, 3)); // still on their way when sharing is stopped
+  await s.wipe(); assert.equal(await s.share('after', { v: 1 }), false); await sleep(60); assert.deepEqual([...world.docs.keys()].filter((p) => p.startsWith('players/anna')), []);
 });

@@ -37,7 +37,9 @@
 //        then does the other client add a. This needs the other page to be open.
 //      - If there is nothing to decide (no cube, Crawford, the cube is the other side's) the
 //        other client gives a ahead of time, with the end of its own move, and the roller can
-//        take the whole turn while the other person is away.
+//        take the whole turn while the other person is away. Only if that turn shuts the other
+//        side out is their page needed again: the same player rolls twice in a row, and two links
+//        ahead would show the second roll before the first was played.
 //   5. The opening roll uses one pair of links, given by both as soon as they can. A tie is
 //      thrown again from the same pair, as n-1, n-2 and so on. Every new game begins the same way.
 //   6. A link that was given ahead for a roll that never came (the game was given up first) is
@@ -302,7 +304,7 @@
     constructor(db, me, disk) {
       this.me = me; this.disk = disk; if (db) this.attach(db);
       const d = disk.get(), mine = d && d.me === me ? d : {}; // somebody else may have used this browser
-      this.d = { stamp: 0, on: false, friend: null, nick: '', cur: null, past: [], results: [], ...mine, me };
+      this.d = { stamp: 0, on: false, friend: null, nick: '', cur: null, past: [], results: [], due: [], ...mine, me }; // due: finished games not shared yet, kept in this browser only
     }
     attach(db) { this.ref = db.doc(`data/users/${this.me}/online`); }
     async load() {
@@ -330,7 +332,7 @@
       this.pushing = (async () => {
         do {
           this.again = false;
-          const { cur, ...rest } = this.d, send = () => inTime(this.ref.set({ at: this.d.stamp, json: JSON.stringify({ ...rest, cur: cur && { ...cur, mine: undefined, theirs: undefined, draft: undefined, shown: undefined } }) }), 20000);
+          const { cur, due, ...rest } = this.d, send = () => inTime(this.ref.set({ at: this.d.stamp, json: JSON.stringify({ ...rest, cur: cur && { ...cur, mine: undefined, theirs: undefined, draft: undefined, shown: undefined } }) }), 20000);
           await send().catch((e) => { if (refusal(e)) throw e; return sleep(400).then(send); });
         } while (this.again);
       })().finally(() => { this.pushing = null; });
@@ -636,9 +638,13 @@
 
   // The shared profile and the shared games: mine to write, the friend's to read.
   class Shelf {
-    constructor(db, me) { this.db = db; this.me = me; this.last = ''; this.refused = false; }
+    constructor(db, me) { this.db = db; this.me = me; this.last = ''; this.refused = false; this.flying = new Set(); }
     games(who) { return this.db.collection(`players/${who}/games`); }
-    async write(ref, doc) { try { await inTime(ref.set(doc), 20000); this.refused = false; return true; } catch (e) { if (refusal(e)) this.refused = true; return false; } }
+    async write(ref, doc) {
+      if (this.closed) return false;
+      const p = inTime(ref.set(doc), 20000); this.flying.add(p);
+      try { await p; this.refused = false; return true; } catch (e) { if (refusal(e)) this.refused = true; return false; } finally { this.flying.delete(p); }
+    }
     async publish(p, seenToo) { // only if there is something new to say
       const { at, seen, ...rest } = p, key = JSON.stringify(rest);
       if ((key === this.last && !seenToo) || this.publishing) { this.later = key !== this.last; return true; }
@@ -649,11 +655,23 @@
       return ok;
     }
     async share(id, rec) { return this.write(this.db.doc(`players/${this.me}/games/${id}`), rec); }
+    // Finished games wait in `priv` until they are really there: the page may be closed the moment a game ends.
+    async send(priv, id, rec) {
+      const d = priv.d, drop = (i) => { d.due = d.due.filter((x) => x.id !== i); priv.keep(); };
+      if (id) { d.due = [...(d.due || []).filter((x) => x.id !== id), { id, rec }].slice(-12); priv.keep(); }
+      if (this.sending) return;
+      this.sending = true;
+      try { for (let x; (x = (d.due || [])[0]) && d.on && !this.closed;) if (await this.share(x.id, x.rec)) drop(x.id); else break; } finally { this.sending = false; }
+    }
     async list(who, n = 60) { const q = await inTime(this.games(who).orderBy('at', 'desc').limit(n).get(), 20000); return q.docs.map((d) => ({ id: d.id, d: d.data(), old: old(q) })); }
     async prune(keep = 80) { try { const q = await this.games(this.me).orderBy('at', 'desc').get(); if (!old(q)) for (const d of q.docs.slice(keep)) await this.db.doc(`players/${this.me}/games/${d.id}`).delete(); } catch (_) { /* another time */ } }
     async others() { const q = await inTime(this.db.collection('players').get(), 20000); return { old: old(q), list: q.docs.filter((d) => d.id !== this.me).map((d) => ({ id: d.id, d: d.data() })) }; }
-    // Take everything back.
+    // Take everything back. Nothing may be written behind its back.
     async wipe() {
+      this.closed = true; await Promise.allSettled([...this.flying]);
+      try { await this.clear(); } catch (e) { this.closed = false; throw e; }
+    }
+    async clear() {
       for (const c of ['games', 'matches']) { const q = await inTime(this.db.collection(`players/${this.me}/${c}`).get(), 20000); for (const d of q.docs) await inTime(this.db.doc(`players/${this.me}/${c}/${d.id}`).delete(), 20000); }
       await inTime(this.db.doc(`players/${this.me}`).delete(), 20000);
       this.last = '';
