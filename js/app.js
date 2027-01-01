@@ -170,8 +170,11 @@
     async newMatch(mode) {
       if (mode === 'bot' && !levels().length) {
         this.open('Play the computer', `<p>${this.broken ? 'The computer player could not be loaded. Check the connection and reload the page. Two players still works.' : 'Waking the computer player…'}</p>`);
-        try { await Engine.ready; await wait(60); } catch (_) { return; }
-        if (!sheet.open || !levels().length) return;
+        if (this.broken) return;
+        const title = $('sheet-title');
+        await this.met; // the opponents are known, or the engine could not be loaded
+        if (!sheet.open || !title.isConnected) return; // closed, or something else was opened meanwhile
+        if (!levels().length) return this.newMatch(mode);
       }
       const l = S.last, ls = levels();
       const pick = (name, opts, cur) => `<div class="pick" role="radiogroup">${opts.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}" ${String(v) === String(cur) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
@@ -461,7 +464,7 @@
       addEventListener('keydown', (e) => { if (this.screen === 'play' && !sheet.open && !(root.BG.Learn && root.BG.Learn.active)) this.play.key(e); });
       addEventListener('pagehide', () => { if (this.screen === 'play') this.play.save(); });
       document.addEventListener('visibilitychange', () => { if (document.hidden && this.screen === 'play') this.play.save(); });
-      Engine.ready.then(() => Engine.call('LEVELS')).then((l) => {
+      this.met = Engine.ready.then(() => Engine.call('LEVELS')).then((l) => {
         known = l;
         if (!l.some((x) => x.key === S.last.level)) S.last.level = l[1].key;
         if (this.screen === 'home' && !sheet.open) this.home(); else if (this.play.m) this.play.refresh();
