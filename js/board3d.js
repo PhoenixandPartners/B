@@ -54,7 +54,7 @@
       for (const e of [this.canvas, this.pins, this.air]) if (e) e.remove();
       this.host.classList.remove('solid'); if (this.app) this.app.classList.remove('solid');
       for (const l of [this.marks, this.ink, this.hot]) l.style.cssText = '';
-      for (const k of ['gl', 'scene', 'eye', 'sun', 'near', 'fill', 'canvas', 'air', 'pins', 'seat', 'cam', 'parts', 'rings', 'block', 'watch', 'mind', 'tick', 'pieces', 'dieKit']) delete this[k];
+      for (const k of ['gl', 'scene', 'eye', 'sun', 'near', 'fill', 'canvas', 'air', 'pins', 'seat', 'cam', 'rings', 'watch', 'mind', 'tick', 'pieces', 'dieKit']) delete this[k];
       for (const e of this.all) { delete e.at3; delete e.struck; }
       const st = this.host.style; st.removeProperty('--mx'); st.removeProperty('--my');
     }
@@ -125,7 +125,7 @@
           const x = own(new T.InstancedMesh(geo, mat, 30)); x.frustumCulled = false; x.count = 0; x.renderOrder = 3; S.add(x); return [k, x];
         }));
       });
-      this.cubePx = size.cube; this.block = null;
+      this.cubePx = size.cube;
       this.frame();
       this.overlay();
       this.placeHot();
@@ -460,6 +460,6 @@
       return Math.hypot(dx, dz, up - a.y) > 0.3;
     }
   }
-  Board3D.adapt = true;
+  Board3D.adapt = true; // off: always full sharpness, for pictures and tests
   BG.Board3D = Board3D;
 })(self);

@@ -228,7 +228,10 @@
     setting(k, v) {
       Store.set(k, v);
       if (k === 'sound') { Sound.on = v; if (v) Sound.play('place'); }
-      if (k === 'view') { this.play.view.setView(v); return; }
+      if (k === 'view') { // the 3D parts are fetched the first time
+        const slow = setTimeout(() => this.say('Getting the 3D board', 'Only the first time takes a moment.'), 700);
+        this.play.view.setView(v).then(() => clearTimeout(slow)); return;
+      }
       if (k === 'numbers' || k === 'homeRight') this.look(false);
       if (k === 'speed') { this.play.view.speed = this.play.speed; }
       if (this.screen === 'play' && this.play.m && !this.play.rev && !this.play.busy) this.play.mark();
