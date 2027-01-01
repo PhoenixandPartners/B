@@ -2,7 +2,7 @@
 // dice record, rules, results. Also sizes the board to the window.
 (function (root) {
   const { Rules: R, Match, Store, Sound, Play, Dice, Art, Engine, Trophies: T, Review } = root.BG;
-  const { $, esc, plural, pct, wait, KIND } = root.BG.util;
+  const { $, esc, plural, pct, wait, KIND } = root.BG.util, Cups = root.BG.CupUI;
   const S = Store.settings, app = $('app'), sheet = $('sheet');
 
   const PATHS = {
@@ -27,7 +27,7 @@
   const levels = () => known;
 
   const App = {
-    screen: 'home', el: app,
+    screen: 'home', el: app, icon, medal, paintMedals,
     levels: () => known,
     sheetIs: (id) => sheet.open && !!sheet.querySelector('#' + id),
     level(k) { return levels().find((l) => l.key === k) || { name: 'Computer', key: k }; },
@@ -73,6 +73,7 @@
 
     // ---- home
     home() {
+      Cups.left();
       this.play.stop();
       clearInterval(this.play.count); this.play.count = null; // the pip count may still be ticking
       this.play.m = null; this.play.rev = null; this.play.practice = null; app.classList.remove('reviewing');
@@ -86,8 +87,10 @@
         const who = s.mode === 'two' ? 'Two players' : this.level(s.level).name;
         first = `<button class="go first" data-go="resume">Continue<small>${esc(who)}, ${s.length ? `${s.score[s.you]}–${s.score[1 - s.you]} in a match to ${s.length}` : `game ${s.gameNo}`}</small></button>`;
       }
-      $('menu').innerHTML = `${first}<button class="go ${s ? '' : 'first'}" data-go="bot">Play the computer<small>Nine opponents, each with a style</small></button><div class="duo"><button class="go" data-go="two">Two players<small>Share this screen</small></button><button class="go" data-go="trophies">Trophies<small>${this.tally()}</small></button></div>
-        <div class="quad">${[['learn', 'learn', 'Learn'], ['boards', 'boards', 'Boards'], ['stats', 'stats', 'Stats'], ['settings', 'gear', 'Settings']].map(([a, i, t]) => `<button data-go="${a}">${icon(i)}${t}</button>`).join('')}</div>`;
+      const cup = Cups.homeButton(); // a tournament in progress is offered beside the friendly match, never instead of it
+      if (first && cup.first) first = `<div class="duo">${first}${cup.first}</div>`; else first += cup.first;
+      $('menu').innerHTML = `${first}<button class="go ${first ? '' : 'first'}" data-go="bot">Play the computer<small>Nine opponents, each with a style</small></button><div class="duo"><button class="go" data-go="cup-list">Tournaments<small>${cup.small}</small></button><button class="go" data-go="two">Two players<small>Share this screen</small></button></div>
+        <div class="quad five">${[['learn', 'learn', 'Learn'], ['trophies', 'cup', 'Trophies'], ['boards', 'boards', 'Boards'], ['stats', 'stats', 'Stats'], ['settings', 'gear', 'Settings']].map(([a, i, t]) => `<button data-go="${a}">${icon(i)}${t}</button>`).join('')}</div>`;
       if (s) { v.clearDice(); v.show(root.BG.unpack(s.board), { glide: true }); if (s.dice) { v.setDice(s.turn, R.diceList(...s.dice)); v.useDice(s.turn, s.left); } v.setCube({ show: s.cubeOn && s.length !== 1, value: s.cube, owner: s.owner, offer: false }); } else this.demo();
     },
     // With nothing to resume, the board behind the menu plays itself, gently.
@@ -121,11 +124,15 @@
         await wait(2500);
       }
     },
-    avatar(s) { if (s.mode === 'bot') document.documentElement.style.setProperty('--avatar', `url(${Art.medal(EMBLEM[s.level] || 'star', 44, { dpr: 3, tier: ['plain', ...T.TIERS][won(s.level)] }).toDataURL()})`); },
+    avatar(s) {
+      if (s.levels) s.levels.forEach((k, p) => document.documentElement.style.setProperty(`--avatar${p}`, `url(${Art.medal(EMBLEM[k] || 'star', 44, { dpr: 3, tier: 'plain' }).toDataURL()})`)); // two computer players at one table
+      if (s.mode === 'bot') document.documentElement.style.setProperty('--avatar', `url(${Art.medal(EMBLEM[s.level] || 'star', 44, { dpr: 3, tier: ['plain', ...T.TIERS][won(s.level)] }).toDataURL()})`);
+    },
     enter(m) {
       this.avatar(m.s);
       this.screen = 'play'; app.dataset.screen = 'play';
-      try { sessionStorage.setItem('backgammon.playing', '1'); } catch (_) { /* fine without */ }
+      if (!m.s.cup) Cups.left();
+      try { sessionStorage.setItem('backgammon.playing', m.s.cup ? 'cup' : '1'); } catch (_) { /* fine without */ }
       this.close();
       this.play.start(m);
     },
@@ -136,10 +143,12 @@
       const m = new Match({ mode: l.mode, level: l.mode === 'bot' ? l.level : null, length: +l.length, cubeOn: l.cube });
       m.s.side = side; this.enter(m);
     },
-    nextGame() { const m = this.play.m; this.close(); if (m.s.result.matchOver) return this.begin({}); m.newGame(); this.play.start(m); },
+    nextGame() { const m = this.play.m; this.close(); if (m.s.result.matchOver) return m.s.cup ? Cups.board() : this.begin({}); m.newGame(); this.play.start(m); },
 
     tools() {
       const p = this.play, s = p.m && p.s, t = $('tools');
+      if (p.rev && p.rev.bar) { t.innerHTML = p.rev.bar; t.dataset.rev = 'w'; return; } // watching a tournament match
+      if (t.dataset.rev === 'w') t.innerHTML = '';
       const rev = !!(p.rev && p.rev.framed), was = t.dataset.rev === '1';
       if (!t.firstChild || rev !== was) t.innerHTML = rev ? `<button data-go="rev" data-a="summary">${icon('stats')}Report</button><button data-go="rev" data-a="exit">${icon('x')}Leave</button>` : `<button data-go="menu" aria-haspopup="dialog">${icon('menu')}Menu</button><button data-go="hint" id="t-hint">${icon('hint')}Hint</button>`;
       t.dataset.rev = rev ? '1' : '';
@@ -234,7 +243,7 @@
       this.open('Menu', `<div style="display:grid;gap:8px">
         <button class="btn" data-go="dice">Dice record</button><button class="btn" data-go="boards">Boards and checkers</button><button class="btn" data-go="settings">Settings</button><button class="btn" data-go="rules">Rules</button>
         ${document.fullscreenEnabled ? `<button class="btn" data-go="full">${document.fullscreenElement ? 'Leave full screen' : 'Full screen'}</button>` : ''}
-        ${live ? `<button class="btn" data-go="resign" ${canQuit ? '' : 'disabled'}>Resign this game</button>` : ''}</div>`, '<button class="btn fill" data-go="home">Save and leave</button><button class="btn pri fill" data-go="close">Back to the game</button>');
+        ${live ? `<button class="btn" data-go="resign" ${canQuit ? '' : 'disabled'}>Resign this game</button>` : ''}${s.cup ? '<button class="btn" data-go="cup-giveup">Give up this match</button><button class="btn" data-go="cup">See the tournament</button>' : ''}</div>`, '<button class="btn fill" data-go="home">Save and leave</button><button class="btn pri fill" data-go="close">Back to the game</button>');
     },
     async full() {
       this.close();
@@ -260,14 +269,14 @@
       const how = r.how === 'drop' ? `${loser === 'You' ? 'You' : loser} dropped the double.` : r.how === 'resign' ? `${loser === 'You' ? 'You' : loser} resigned.` : r.matchOver && r.kind > 1 ? `It ended with ${KIND[r.kind]}.` : '';
       const pts = `${plural(r.points, 'point')}${r.cube > 1 && r.kind > 1 && !r.jacobyCut ? ` (${r.kind} × cube at ${r.cube})` : r.cube > 1 ? ` (cube at ${r.cube})` : ''}`;
       this.open(`${w} ${you ? 'win' : 'wins'} ${name}`, `<p>${esc(how)} ${pts}.${r.jacobyCut ? ' Gammons count once in unlimited play until the cube has been turned.' : ''}</p>
-        <div class="nums"><div><b>${s.score[p.view.viewer]}–${s.score[1 - p.view.viewer]}</b><span>${s.length ? `match to ${s.length}` : `after ${plural(s.games.length, 'game')}`}</span></div><div id="perf" style="display:contents"></div></div><p class="dim" id="perf-note"></p><div id="won"></div>`,
-      `<button class="btn fill" data-go="home">Home</button><button class="btn fill" data-go="review">Game review</button><button class="btn pri fill" data-go="next">${r.matchOver ? 'Rematch' : 'Next game'}</button>`);
+        <div class="nums"><div><b>${s.score[p.view.viewer]}–${s.score[1 - p.view.viewer]}</b><span>${s.length ? `match to ${s.length}` : `after ${plural(s.games.length, 'game')}`}</span></div><div id="perf" style="display:contents"></div></div><p class="dim" id="perf-note"></p>${s.cup && r.matchOver ? `<p class="rv-verdict">${esc(Cups.after(s))}</p>` : ''}<div id="won"></div>`,
+      `<button class="btn fill" data-go="home">Home</button><button class="btn fill" data-go="review">Game review</button><button class="btn pri fill" data-go="next">${!r.matchOver ? 'Next game' : s.cup ? 'To the tournament' : 'Rematch'}</button>`);
       this.showAward();
       this.perf();
     },
     perf() { // the result sheet fills in as the moves are judged
       const p = this.play, g = p.last, box = $('perf');
-      if (!box || !box.isConnected || !g || p.rev) return;
+      if (!box || !box.isConnected || !g || !p.m || p.rev) return;
       const left = p.todo(g);
       if (left) { box.innerHTML = ''; $('perf-note').textContent = `Going over the game, ${plural(left, 'move')} to go`; return; }
       const r = this.report(g);
@@ -328,8 +337,10 @@
       const next = ['Win a game', 'Win a match to 3 or longer', 'Win a match to 7 or longer', 'Beaten in full'];
       const h = b.history, lo = Math.min(...h, 1500), hi = Math.max(...h, 1500), pts = h.slice(-60).map((v, i, a) => `${(i / Math.max(1, a.length - 1)) * 100},${30 - ((v - lo) / Math.max(20, hi - lo)) * 28}`).join(' ');
       this.open('Trophies', `<div class="nums"><div><b>${Math.round(b.rating)}</b><span>rating${b.rated ? '' : ', everyone starts here'}</span></div><div><b>${Object.values(b.bots).reduce((t, x) => t + x, 0)}<small> / ${ls.length * 3 || 27}</small></b><span>opponent medals</span></div><div><b>${Object.keys(b.got).length}<small> / ${T.LIST.length}</small></b><span>achievements</span></div>${h.length > 2 ? `<div><svg class="spark" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label="Rating over time"><polyline points="${pts}"/></svg><span>rating so far</span></div>` : ''}</div>
+        ${Cups.shelf()}
         <div><span class="lab">Opponents</span><div class="case foe">${ls.map((x) => `<div>${medal(x.key, 84, ['plain', ...T.TIERS][won(x.key)], !won(x.key))}<b>${esc(x.name)}</b><small>${next[won(x.key)]}</small></div>`).join('')}</div><p class="dim" style="margin-top:10px">Silver wins you their checkers. Silver, gold and your rating need a match played without hints.</p></div>
         ${groups.map((g) => `<div><span class="lab">${esc(g)}</span><div class="case">${T.LIST.filter((a) => a.group === g).map((a) => { const q = T.progress(b, a); return `<div>${medal(a.key, 72, q.tier || 'plain', !q.tier)}<b>${esc(a.name)}</b><small>${esc(q.how)}</small>${q.text ? `<i class="bar" role="img" aria-label="${q.text}"><i style="width:${Math.round(q.frac * 100)}%"></i></i><small>${q.text}</small>` : ''}</div>`; }).join('')}</div></div>`).join('')}`, '<button class="btn pri fill" data-go="close">Done</button>', true);
+      Cups.paint(sheet);
     },
     stats() {
       const g = Store.stats.games, d = Store.stats.dice, n = g.length;
@@ -396,12 +407,13 @@
         rev: () => p.rev && p.rev.action(b.dataset.a),
         'clear-stats': () => { if (b.dataset.sure) { Store.clearStats(); this.stats(); } else { b.dataset.sure = 1; b.textContent = 'Really clear?'; } },
       }[a];
-      if (f) f();
+      if (f) f(); else Cups.go(a, b);
     },
 
     init() {
       Sound.on = S.sound;
       this.play = new Play(this);
+      Cups.init();
       const mode = () => { const wide = innerWidth > innerHeight * 1.08; app.classList.toggle('wide', wide); app.classList.toggle('tall', !wide); };
       mode();
       this.tools();
@@ -409,9 +421,9 @@
       const plates = '<i class="chip"></i><div class="who">You<small></small></div><div class="pip"><b>167</b><span>pips</span></div><div class="score"><b>0</b></div>';
       for (const id of ['plate0', 'plate1']) if (!$(id).innerHTML) $(id).innerHTML = plates;
       this.fit();
-      let back = false; // a refresh in the middle of a game goes straight back to it
-      try { back = !!sessionStorage.getItem('backgammon.playing') && !!Store.loadMatch(); } catch (_) { /* start at home */ }
-      if (back) this.resume(); else this.home();
+      let back = ''; // a refresh in the middle of a game goes straight back to it
+      try { back = sessionStorage.getItem('backgammon.playing') || ''; } catch (_) { /* start at home */ }
+      if (back === '1' && Store.loadMatch()) this.resume(); else if (!(back === 'cup' || back === 'table') || !Cups.resume(back)) this.home();
       Store.onSync = () => { if (this.screen === 'home' && !sheet.open && !(root.BG.Learn && root.BG.Learn.active)) { this.look(); this.home(); } };
       new ResizeObserver(() => this.fit()).observe(app);
       document.fonts && document.fonts.ready.then(() => this.fit());

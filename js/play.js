@@ -37,7 +37,7 @@
     get speed() { return SPEED[S.speed] ?? 1; }
     pause(ms) { return wait(this.speed ? ms * Math.min(1.25, this.speed) : Math.min(ms, 120)); }
     human(p) { return this.s.mode === 'two' || p === this.s.you; }
-    name(p) { return this.s.mode === 'two' ? `Player ${p + 1}` : p === this.s.you ? 'You' : this.app.level(this.s.level).name; }
+    name(p) { const two = this.s.levels; if (two) return two[p] === 'you' ? 'You' : this.app.level(two[p]).name; return this.s.mode === 'two' ? `Player ${p + 1}` : p === this.s.you ? 'You' : this.app.level(this.s.level).name; }
     verb(p, you, they) { return `${this.name(p)} ${this.name(p) === 'You' ? you : they}`; }
     say(t) { $('live').textContent = t; }
     note(t) { const n = $('note'); n.hidden = !t; n.textContent = t || ''; if (t) { this.say(t); n.style.animation = 'none'; void n.offsetWidth; n.style.animation = ''; } }
@@ -48,7 +48,7 @@
       c.classList.remove('over');
       if (this.app.el.classList.contains('tall') && c.scrollHeight > c.clientHeight + 4) c.classList.add('over'); // small phones: rise over the name plate rather than squeeze the board
     }
-    save() { if (this.m && !this.rev) Store.saveMatch(this.s.phase === 'over' && this.s.result.matchOver ? null : this.s); }
+    save() { if (this.m && !this.rev && this.s.cup) return root.BG.CupUI.keep(this.s); if (this.m && !this.rev) Store.saveMatch(this.s.phase === 'over' && this.s.result.matchOver ? null : this.s); }
     engine(fn, ...a) { return root.BG.Engine.urgent(fn, ...a); }
 
     // ---- life cycle
@@ -91,7 +91,7 @@
       const s = this.s, v = this.view;
       this.busy = true; // the dice are not in the player's hands yet
       v.clearDice();
-      this.note(s.length ? (s.crawford ? 'Crawford game: no doubling' : s.games.length ? `Game ${s.gameNo}` : `First to ${s.length}`) : `Game ${s.gameNo}`);
+      this.note(s.length ? (s.crawford ? 'Crawford game: no doubling' : s.games.length ? `Game ${s.gameNo}` : s.cup ? `${root.BG.CupUI.title(s)}, first to ${s.length}` : `First to ${s.length}`) : `Game ${s.gameNo}`);
       await this.pause(900); if (run !== this.run) return;
       this.note('');
       const tries = this.m.open();
@@ -345,7 +345,7 @@
     }
     judged(s) {
       if (this.m && this.m.s === s) this.save();
-      for (const g of [...this.pending]) if (!this.todo(g)) { this.pending.delete(g); Store.archive(g); this.app.judged(g); }
+      for (const g of [...this.pending]) if (!this.todo(g)) { this.pending.delete(g); if (!g.levels) Store.archive(g); this.app.judged(g); } // a match between two computer players is not one of yours
       this.app.perf();
       if (this.rev && !this.rev.rep) this.rev.summary();
     }
@@ -379,7 +379,7 @@
       if (!s || this.busy || this.rev || !this.human(s.phase === 'double' ? 1 - s.turn : s.turn)) return;
       if (this.hinted && s.phase === 'move') { this.hinted = null; this.view.clearArrows(); this.card(''); this.refresh(); return; }
       if (s.mode === 'bot' && !s.helped && !this.hinted) {
-        if (sure !== true && !s.hintOk) return this.card(`<h3>Use hints?</h3><p>${s.length >= 3 ? 'You can still win, but this match will no longer count for silver, gold or your rating.' : s.length ? 'This match will no longer change your rating.' : 'Games in which you use them do not change your rating.'}</p><div class="row"><button class="btn slim" data-do="hint-ok">Show hint</button><button class="btn slim pri" data-do="hint-no">No thanks</button></div>`);
+        if (sure !== true && !s.hintOk) return this.card(`<h3>Use hints?</h3><p>${s.cup ? 'You can still win, but a tournament won with hints gives no trophy, and this match will not change your rating.' : s.length >= 3 ? 'You can still win, but this match will no longer count for silver, gold or your rating.' : s.length ? 'This match will no longer change your rating.' : 'Games in which you use them do not change your rating.'}</p><div class="row"><button class="btn slim" data-do="hint-ok">Show hint</button><button class="btn slim pri" data-do="hint-no">No thanks</button></div>`);
         s.helped = 1; s.hintOk = 1; this.save();
       }
       const c = this.m.ctx();
@@ -479,12 +479,13 @@
         const el = $(p === v.viewer ? 'plate0' : 'plate1'), turn = s.phase === 'double' ? 1 - s.turn : s.turn, on = s.phase !== 'over' && turn === p && !this.rev;
         const need = this.m.away(p), think = on && !this.human(p);
         const sub = think ? '<span class="dots" role="status" aria-label="thinking"><i></i><i></i><i></i></span>' : R.offCount(b, p) ? `${R.offCount(b, p)} off` : on ? (this.name(p) === 'You' ? 'your turn' : 'to play') : '';
-        const bot = s.mode === 'bot' && p !== s.you, html = `<i class="chip${bot ? ' av' : ''}" style="--chip:var(--${bot ? 'avatar' : `face${p}`})">${bot ? `<i style="--chip:var(--face${p})"></i>` : ''}</i><div class="who">${esc(this.name(p))}<small>${sub}</small></div><div class="pip" title="Pips: how far this side still has to go"><b>${this.shown[p]}</b><span>pips</span></div><div class="score">${s.length ? `<b>${s.score[p]}</b><span> of ${s.length}</span>` : `<b>${s.score[p]}</b><span> pts</span>`}</div>`;
+        const bot = s.levels ? s.levels[p] !== 'you' : s.mode === 'bot' && p !== s.you, html = `<i class="chip${bot ? ' av' : ''}" style="--chip:var(--${bot ? (s.levels ? `avatar${p}` : 'avatar') : `face${p}`})">${bot ? `<i style="--chip:var(--face${p})"></i>` : ''}</i><div class="who">${esc(this.name(p))}<small>${sub}</small></div><div class="pip" title="Pips: how far this side still has to go"><b>${this.shown[p]}</b><span>pips</span></div><div class="score">${s.length ? `<b>${s.score[p]}</b><span> of ${s.length}</span>` : `<b>${s.score[p]}</b><span> pts</span>`}</div>`;
         if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
         el.classList.toggle('on', on);
         el.setAttribute('aria-label', `${this.name(p)}: ${plural(R.pips(b, p), 'pip')} to go, ${plural(s.score[p], 'point')}${s.length ? `, needs ${need}` : ''}`);
       }
-      if (!this.rev) $('match').innerHTML = s.length ? `<b>${s.crawford ? 'Crawford game' : `Match to ${s.length}`}</b>You need ${this.m.away(v.viewer)}` : `<b>Unlimited</b>Game ${s.gameNo}`;
+      if (!this.rev && !s.cup) $('match').innerHTML = s.length ? `<b>${s.crawford ? 'Crawford game' : `Match to ${s.length}`}</b>You need ${this.m.away(v.viewer)}` : `<b>Unlimited</b>Game ${s.gameNo}`;
+      if (!this.rev && s.cup) { const h = root.BG.CupUI.panel(s); if (this.panelHtml !== h || !$('match').querySelector('.cu-tag')) $('match').innerHTML = this.panelHtml = h; }
       if (!this.rev && s.mode === 'two' && s.length) $('match').innerHTML = `<b>${s.crawford ? 'Crawford game' : `Match to ${s.length}`}</b>Game ${s.gameNo}`;
       const goal = [0, 1].map((p) => R.pips(b, p));
       if (now) { this.shown = goal; clearInterval(this.count); return; }
@@ -507,7 +508,7 @@
       if (finish) return this.card(`<p>${this.auto ? 'Finishing the bear-off for you.' : 'No more contact.'}</p><div class="row"><button class="btn slim" data-do="auto">${this.auto ? 'Stop' : 'Finish for me'}</button></div>`);
       if (l && s.log.includes(l) && s.phase !== 'over' && !this.human(l.p) && mine && !s.steps.length) return this.card(`<p><span class="dim">${esc(this.name(l.p))} rolled ${l.d.join('-')}</span><br><b>${esc(R.notation(l.steps))}</b></p>`);
       if (s.phase === 'move' && mine && !s.steps.length && s.log.length < 2 && S.moves === 'choose') return this.card('<p class="dim">Tap a glowing checker, then where it goes. Or drag it. Tap the dice to swap their order.</p>');
-      if (!c.querySelector('.keep')) this.card('');
+      if (!c.querySelector('.keep')) this.card(s.cup ? root.BG.CupUI.ticker() : '');
     }
 
     // ---- the end of a game
@@ -519,6 +520,7 @@
         r.saved = 1; r.at = Date.now();
         if (s.mode === 'bot') Store.addGame({ t: r.at, lvl: s.level, len: s.length, won: r.winner === s.you, pts: r.points, kind: r.kind, how: r.how, match: r.matchOver }, s.rolls, s.you);
         if (s.mode === 'bot') this.app.award(s);
+        if (s.cup) root.BG.CupUI.gameOver(s);
         this.save();
       }
       // The finished game on its own, so the next one can start while this is still being judged.
