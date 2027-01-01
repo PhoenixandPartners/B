@@ -525,8 +525,9 @@
       this.last = { ...s, score: [...s.score], games: s.games.slice() };
       if (fresh) Store.archive(this.last);
       this.studyRest(this.last);
-      await this.pause(r.how === 'off' ? 650 : 900); if (run !== this.run) return;
+      await this.pause(r.how !== 'off' ? 900 : won ? 350 : 650); if (run !== this.run) return;
       if (fresh) Sound.play(won ? 'win' : 'lose');
+      if (fresh && won) { await root.BG.Finale.win(this.view, r.winner, this.app.headline(s)); if (run !== this.run) return; }
       this.app.result();
     }
 
