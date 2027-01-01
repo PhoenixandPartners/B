@@ -157,7 +157,7 @@
   // The line that goes in the book when it is all over.
   function summary(c, at = Date.now()) {
     const order = places(c), mine = c.matches.filter((m) => m.won !== null && has(m, 0));
-    return { e: c.event, f: c.format, at, n: c.length, place: order.indexOf(0) + 1, champ: c.players[order[0]].k, second: c.players[order[1]].k, helped: c.helped ? 1 : 0, won: mine.filter((m) => m.won === 0).length, of: mine.length };
+    return { id: c.id, e: c.event, f: c.format, at, n: c.length, place: order.indexOf(0) + 1, champ: c.players[order[0]].k, second: c.players[order[1]].k, helped: c.helped ? 1 : 0, won: mine.filter((m) => m.won === 0).length, of: mine.length };
   }
 
   // ---- a whole game in a few hundred letters

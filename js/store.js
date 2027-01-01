@@ -105,6 +105,7 @@
       if (found.progress) merge(found.progress.value, found.progress.at);
       if (found.match && found.match.at > stamps.match) { match = found.match.value; put('match', match); stamps.match = found.match.at; put('stamps', stamps); } else if (match || found.match) push('match');
       if (found.cup && found.cup.at > stamps.cup) { cup = found.cup.value || { c: null, m: null }; put('cup', cup.c); put('cupmatch', cup.m); stamps.cup = found.cup.at; put('stamps', stamps); if (Store.onCup) Store.onCup(); } else if (cup.c || found.cup) push('cup');
+      if (cup.c && !cup.c.sum && (book.cups || []).some((x) => x.id === cup.c.id)) { Store.saveCup(null); if (Store.onCup) Store.onCup(); } // finished on another device already
       push('progress');
       if (Store.onSync) Store.onSync();
     } catch (_) { refs = null; /* keep to this browser */ }

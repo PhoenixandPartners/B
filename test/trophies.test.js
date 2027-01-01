@@ -103,3 +103,10 @@ test('tournaments from two devices are joined, each once; old ones without a pri
   const many = Array.from({ length: 150 }, (_, i) => line({ at: i + 1, place: i === 3 ? 1 : 6 })), kept = T.joinCups(many, []);
   assert.equal(kept.length, 101); assert.equal(kept[0].at, 4);
 });
+
+test('the same tournament finished on two devices counts once, and the first finish stands', () => {
+  const b = T.blank();
+  T.cup(b, line({ id: 'one', at: 5, place: 3 })); T.cup(b, line({ id: 'one', at: 9, place: 1 }));
+  assert.deepEqual(b.cups.map((x) => [x.at, x.place]), [[5, 3]]); assert.equal(b.got.trophy || 0, 0);
+  assert.deepEqual(T.joinCups([line({ id: 'one', at: 9 })], [line({ id: 'one', at: 5, place: 3 }), line({ id: 'two', at: 7 })]).map((x) => x.at), [5, 7]);
+});

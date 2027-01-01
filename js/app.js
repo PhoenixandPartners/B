@@ -296,7 +296,6 @@
       this.awardLate(g, { acc: y.acc, n: y.n, luck });
     },
     // ---- trophies
-    tally() { const b = Store.book, n = Object.keys(b.got).length + Object.keys(b.bots).length; return n ? `${n} of ${T.LIST.length + Object.keys(EMBLEM).length} won` : 'Medals and prizes'; },
     award(s) { // called once, when a game against the computer ends
       s.result.award = T.finish(Store.book, T.factsOf(s, s.you, null), this.level(s.level));
       Store.saveBook();

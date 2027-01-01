@@ -109,7 +109,8 @@
     return settle(book, NONE);
   }
   function joinCups(a, b) {
-    const all = new Map(); for (const x of [...(a || []), ...(b || [])]) if (x && x.at) all.set(`${x.at}|${x.e}`, x);
+    // One tournament counts once, however many devices it was finished on: the first finish stands.
+    const all = new Map(); for (const x of [...(a || []), ...(b || [])]) if (x && x.at) { const k = x.id || `${x.at}|${x.e}`, y = all.get(k); if (!y || x.at < y.at) all.set(k, x); }
     return [...all.values()].sort((x, y) => x.at - y.at).filter((x, i, l) => i >= l.length - 100 || (x.place <= 5 && !x.helped));
   }
   // Later, when the review has judged every move, some achievements can follow.

@@ -109,7 +109,7 @@
       const b = (a, i, label, off) => `<button class="btn slim" data-go="cup-w" data-a="${a}" aria-label="${label}" ${off ? 'disabled' : ''}>${icon(i)}</button>`;
       this.play.card(`<div class="cw"><div class="cw-t"><b>Game ${this.k + 1}</b>${this.live ? '<span class="live">Live</span>' : ''}<span class="dots" id="cw-dots" hidden><i></i><i></i><i></i></span></div><div class="cw-s" aria-live="off">${text}</div>
         <div class="cw-b">${b('prev', 'prev', 'One turn back', this.i < 2 && !this.k)}<button class="btn slim pri" data-go="cup-w" data-a="${last2 ? 'again' : 'play'}" aria-label="${last2 ? 'Watch this game again' : this.on ? 'Pause' : 'Play'}">${last2 ? 'Again' : icon(this.on ? 'pause' : 'play')}</button>${b('next', 'next', 'One turn on', last2)}</div>
-        <div class="cw-b two"><button class="btn slim" data-go="cup-w" data-a="speed" aria-label="Speed: ${SPEEDS[this.speed][0]}">${SPEEDS[this.speed][0]}</button><button class="btn slim" data-go="cup-w" data-a="skip" ${last2 ? 'disabled' : ''}>Skip game</button></div></div>`);
+        <div class="cw-b two"><button class="btn slim" data-go="cup-w" data-a="speed" aria-label="Speed: ${SPEEDS[this.speed][0]}">${SPEEDS[this.speed][0]}</button><button class="btn slim" data-go="cup-w" data-a="skip" aria-label="Skip to the end of this game" ${last2 ? 'disabled' : ''}>Skip</button></div></div>`);
       $('match').innerHTML = `<button class="cu-tag" data-go="cup-unwatch"><b>${esc(this.ui.kind(this.mt))}</b>${this.ui.stake(this.mt)}</button>`;
     }
     action(a) {

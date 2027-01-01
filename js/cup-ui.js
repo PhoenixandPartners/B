@@ -81,14 +81,14 @@
         c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); c.dataset.drawn = 1; c.classList.add('in');
       }
     },
-    plaque(title, line, metal) { return `<span class="plq ${metal || 'none'}"><b>${esc(title)}</b><small>${esc(line)}</small></span>`; },
+    plaque(title, line, metal) { return `<span class="plq m-${metal || 'none'}"><b>${esc(title)}</b><small>${esc(line)}</small></span>`; },
 
     // ---- the home screen
     homeButton() {
       const c = this.c, wins = this.cups().filter((x) => x.place === 1).length;
       if (!c) return { first: '', small: wins ? `${plural(wins, 'cup')} won` : 'Cups and leagues' };
       const e = C.eventOf(c.event), m = C.mineIn(c), s = this.match();
-      const line = c.over ? 'See how it ended' : m && m.won === null ? `${this.kind(m)} against ${this.name(C.other(m, 0))}${s || m.games.length ? `, ${this.score(m, 0)}–${this.score(m, C.other(m, 0))}` : ''}` : C.roundName(c, c.round);
+      const line = c.over ? 'See how it ended' : m && m.won === null ? `${this.name(C.other(m, 0))}, ${s || m.games.length ? `${this.score(m, 0)}–${this.score(m, C.other(m, 0))} in the ` : ''}${this.kind(m).toLowerCase()}` : C.roundName(c, c.round);
       return { first: `<button class="go first" data-go="cup">${esc(e.name)}<small>${esc(line)}</small></button>`, small: 'One in progress' };
     },
 
@@ -188,7 +188,11 @@
     },
     cell(m, cls = '') {
       const c = this.c, mine = C.has(m, 0);
-      return `<div class="cu-cell ${m.id} k-${m.k} ${m.won === 0 && C.FEED[m.id] ? 'path' : ''} ${cls}"><button class="cu-m ${mine ? 'mine' : ''} ${m.won !== null ? 'done' : m.r === c.round ? 'now' : 'later'}" data-go="cup-m" data-id="${m.id}" ${m.p.includes(null) ? 'disabled' : ''}>${this.slip(m)}</button></div>`;
+      return `<div class="cu-cell ${m.id} k-${m.k} ${m.won === 0 && C.FEED[m.id] ? 'path' : ''} ${cls}"><button class="cu-m ${mine ? 'mine' : ''} ${m.won !== null ? 'done' : m.r === c.round ? 'now' : 'later'}" data-go="cup-m" data-id="${m.id}" aria-label="${esc(this.aloud(m))}" ${m.p.includes(null) ? 'disabled' : ''}>${this.slip(m)}</button></div>`;
+    },
+    aloud(m) { // a slip in one sentence, for a screen reader
+      const on = m.won === null && m.r === this.c.round, [a, b] = [0, 1].map((q) => (m.p[q] === null ? this.maybe(m, q) : this.name(m.p[q])));
+      return `${this.kind(m)}: ${on || m.won !== null ? `${a} ${m.score[0]}, ${b} ${m.score[1]}` : `${a} against ${b}`}. ${m.won !== null ? `${this.name(m.won)} won.` : !on ? `${this.stake(m)}, still to come.` : C.has(m, 0) ? 'Your match.' : `Game ${m.games.length + 1} is being played.`}`;
     },
     tickCard(m) {
       const b = this.el().querySelector(`.cu-m[data-id="${m.id}"]`);
@@ -281,6 +285,7 @@
       const s = this.match(), foe = this.app.level(this.c.players[C.other(m, 0)].k), b = Store.book;
       if (foe.rating && !(s && s.helped)) T.rate(b, foe.rating, m.n, false);
       b.streak = 0; Store.saveBook();
+      if (s && s.helped) this.c.helped = 1; // a hint counts even in a match that was not finished
       C.forfeit(this.c, m.id); Store.saveCupMatch(null);
       if (this.app.screen === 'play') this.app.play.m = null; // nothing of it left to save
     },
@@ -316,7 +321,7 @@
       if (on) return this.watch(id, m.games.length);
       const big = (q) => `<div class="${m.won === m.p[q] ? 'win' : ''}">${this.token(m.p[q], 56)}<b>${esc(this.name(m.p[q]))}</b><strong>${m.score[q]}</strong></div>`;
       this.app.open(this.kind(m), `<div class="cu-vs">${big(0)}<span>${m.ff ? 'given up' : `to ${m.n}`}</span>${big(1)}</div>
-        ${m.games.length ? `<ol class="cu-games">${m.games.map((g, k) => `<li><span><b>Game ${k + 1}: ${esc(this.name(g.w))}, ${plural(g.pts, 'point')}</b><small>${esc(this.how(g))}</small></span>${g.x ? `<button class="btn slim" data-go="cup-watch" data-id="${id}" data-k="${k}">Watch</button><button class="btn slim" data-go="cup-review" data-id="${id}" data-k="${k}">Review</button>` : '<small>Too long ago to replay</small>'}</li>`).join('')}</ol>` : '<p>No game of this match was finished.</p>'}`, '<button class="btn pri fill" data-go="close">Done</button>');
+        ${m.games.length ? `<ol class="cu-games">${m.games.map((g, k) => `<li><span><b>${esc(this.name(g.w))}, ${plural(g.pts, 'point')}</b><small>Game ${k + 1}. ${esc(this.how(g))}</small></span>${g.x ? `<button class="btn slim" data-go="cup-watch" data-id="${id}" data-k="${k}">Watch</button><button class="btn slim" data-go="cup-review" data-id="${id}" data-k="${k}">Review</button>` : '<small>Too long ago to replay</small>'}</li>`).join('')}</ol>` : '<p>No game of this match was finished.</p>'}`, '<button class="btn pri fill" data-go="close">Done</button>');
     },
     watch(id, k) {
       const m = C.byId(this.c, id);

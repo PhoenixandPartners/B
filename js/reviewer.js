@@ -29,7 +29,7 @@
     }
     get two() { return this.game.mode === 'two'; }
     name(p) { return this.play.name(p); }
-    coach(p) { return this.two ? 'You' : this.name(p); } // with two players the coach speaks to whoever moved
+    coach(p) { return this.two && !this.game.levels ? 'You' : this.name(p); } // with two players the coach speaks to whoever moved
 
     // ---- the report
     summary() {
@@ -54,7 +54,7 @@
       `<button class="btn fill" data-go="rev" data-a="exit">Leave</button>${bad.length ? `<button class="btn fill" data-go="rev" data-a="drill">Retry ${plural(bad.length, 'mistake')}</button>` : ''}<button class="btn pri fill" data-go="rev" data-a="start">${this.at < 0 ? 'Start review' : 'Back to the board'}</button>`, true);
       this.wireGraph($('sheet').querySelector('.gr'));
     }
-    closer(y, t) { return y.acc === null || t.acc === null ? '' : Math.abs(y.acc - t.acc) < 1.5 ? 'You both played about equally well.' : `${this.name(y.acc > t.acc ? 0 : 1)} played the more accurate game.`; }
+    closer(y, t) { return y.acc === null || t.acc === null ? '' : Math.abs(y.acc - t.acc) < 1.5 ? `${this.game.levels ? 'They' : 'You'} both played about equally well.` : `${this.name(y.acc > t.acc ? 0 : 1)} played the more accurate game.`; }
     mine() { return this.rep.events.filter((e) => e.kind === 'move' && V.CLASSES[e.cls] && V.CLASSES[e.cls].bad && (this.two || e.p === this.me)).map((e) => e.i); }
 
     // ---- winning chances over the game
