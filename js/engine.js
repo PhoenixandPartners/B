@@ -81,5 +81,7 @@
     ready,
     call: (method, ...args) => send(method, args, false),
     urgent: (method, ...args) => send(method, args, true),
+    get idle() { return !busy && !queue.length; },
+    get where() { return worker ? 'worker' : onPage ? 'page' : null; },
   };
 })(typeof self !== 'undefined' ? self : globalThis);

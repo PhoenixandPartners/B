@@ -6,7 +6,7 @@ dependencies, no accounts, no ads.
 ```
 npm run serve     # http://localhost:8080
 npm test          # rules, dice, matches, engine, lessons, trophies, review
-npm run test:browser   # plays whole games through the real page (needs Playwright)
+npm run test:browser   # plays whole games and tournaments through the real page (needs Playwright)
 ```
 
 Opening `index.html` straight from disk also works.
@@ -16,6 +16,8 @@ Opening `index.html` straight from disk also works.
 - **Nine opponents with different styles**, from Bibi, who is new to the game,
   to Caspian, the Master. All of them play by the same rules and see only what
   you see: the position, the dice on the table and the score.
+- **Tournaments**: three knockout cups and three leagues in which the computer
+  players compete as well. See below.
 - **Two players** on one screen, with an option to turn the board around.
 - **Single games, matches to 1, 3, 5, 7 or 11, and unlimited play**, with or
   without the doubling cube.
@@ -31,6 +33,28 @@ Opening `index.html` straight from disk also works.
 - **Boards and checkers** chosen separately, including a high-contrast board.
 - A match is saved after every action and picks up exactly where it stopped.
 - Works with keyboard and screen readers, and respects reduced motion.
+
+## Tournaments
+
+Six events of rising strength. A cup has eight players: quarter-finals, semi-finals
+and a final two points longer; the four who lose first play on for the Plate, and the
+losers of the semi-finals for third place. A league has six players who all meet
+once; matches won, then points difference, then the matches between those level,
+then points won decide the order. Matches are to 1, 3, 5 or 7 points with the cube
+and the Crawford rule.
+
+- **The other matches are really played**: the same engine, levels and sealed dice as
+  a game against you, one turn at a time, in the gaps of your own game. No result is
+  ever made up. Any match, running or finished, can be watched on the board, and a
+  finished game can be reviewed. The tables wait when you leave the tournament.
+- A finished game is kept as its secret and its choices, about 250 letters. The dice
+  follow from the secret, so playing a record back also checks it.
+- A tournament has its own place in storage beside the friendly match.
+- Hints are allowed, but then the tournament gives no trophy.
+
+`js/cup.js` holds the rules and the records (no screen), `js/cup-hall.js` plays the
+other tables, `js/cup-watch.js` shows a match on the board, `js/cup-ui.js` and
+`css/cup.css` are the screens, and `js/cup-art.js` paints the cups.
 
 ## The game review
 

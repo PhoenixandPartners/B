@@ -5,7 +5,7 @@
   "description": "Backgammon for phone, tablet and desktop: neural-network opponents, honest dice, matches with the doubling cube, hints, review, lessons and beautiful boards.",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "test:browser": "node test/browser.js",
+    "test:browser": "node test/browser.js && node test/cup.browser.js",
     "serve": "node server.js"
   }
 }

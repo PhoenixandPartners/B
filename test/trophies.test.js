@@ -77,3 +77,36 @@ test('rating: symmetric odds, sensible size, and it settles near true strength',
   for (let i = 0; i < 6000; i++) { T.rate(b, 1500, 5, rnd() < T.chance(1700, 1500, 5)); if (i > 1000) { sum += b.rating; n++; } }
   assert.ok(Math.abs(sum / n - 1700) < 40, `${sum / n}`);
 });
+
+const line = (o) => ({ e: 'garden', f: 'league', at: 1, n: 5, place: 1, champ: 'you', second: 'mei', helped: 0, won: 4, of: 5, ...o });
+
+test('tournaments: the podium, cups of different events, the Plate, an unbeaten league', () => {
+  const b = T.blank(), keys = (x) => x.map((y) => `${y.key}:${y.tier}`);
+  assert.deepEqual(keys(T.cup(b, line({ at: 1, place: 4, champ: 'mei' }))), []);
+  assert.deepEqual(keys(T.cup(b, line({ at: 2, place: 3, champ: 'mei' }))), ['podium:bronze']);
+  assert.deepEqual(keys(T.cup(b, line({ at: 3 }))), ['podium:silver', 'trophy:bronze'].filter((k) => k !== 'podium:silver'));
+  assert.deepEqual(keys(T.cup(b, line({ at: 4 }))), ['podium:silver']); // the same event again is no new cup
+  assert.deepEqual(keys(T.cup(b, line({ at: 5, e: 'masters', won: 5 }))), ['laurel:gold']);
+  assert.deepEqual(keys(T.cup(b, line({ at: 6, e: 'lantern', f: 'cup', place: 5, champ: 'vera', won: 2, of: 3 }))), ['plate:gold']);
+  assert.deepEqual(keys(T.cup(b, line({ at: 7, e: 'lantern', f: 'cup', won: 3, of: 3 }))), ['trophy:silver']);
+  assert.equal(b.cups.length, 7);
+});
+
+test('a tournament with hints is in the book but earns nothing', () => {
+  const b = T.blank();
+  assert.deepEqual(T.cup(b, line({ helped: 1, won: 5 })), []); assert.equal(b.cups.length, 1);
+});
+
+test('tournaments from two devices are joined, each once; old ones without a prize are let go', () => {
+  const a = [line({ at: 1 }), line({ at: 3 })], b = [line({ at: 2, e: 'city' }), line({ at: 3 })];
+  assert.deepEqual(T.joinCups(a, b).map((x) => x.at), [1, 2, 3]); assert.deepEqual(T.joinCups(undefined, b).length, 2);
+  const many = Array.from({ length: 150 }, (_, i) => line({ at: i + 1, place: i === 3 ? 1 : 6 })), kept = T.joinCups(many, []);
+  assert.equal(kept.length, 101); assert.equal(kept[0].at, 4);
+});
+
+test('the same tournament finished on two devices counts once, and the first finish stands', () => {
+  const b = T.blank();
+  T.cup(b, line({ id: 'one', at: 5, place: 3 })); T.cup(b, line({ id: 'one', at: 9, place: 1 }));
+  assert.deepEqual(b.cups.map((x) => [x.at, x.place]), [[5, 3]]); assert.equal(b.got.trophy || 0, 0);
+  assert.deepEqual(T.joinCups([line({ id: 'one', at: 9 })], [line({ id: 'one', at: 5, place: 3 }), line({ id: 'two', at: 7 })]).map((x) => x.at), [5, 7]);
+});

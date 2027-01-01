@@ -85,7 +85,7 @@
       const g = this.game, r = this.rep, y = r.you, t = r.them, me = this.me, foe = 1 - me, bad = this.mine(), busy = this.left > 0, name = (p) => this.name(p), first = !busy && !this.counted;
       if (this.mode !== 'report') this.tops = null;
       this.show('report');
-      const N = (p) => esc(name(p)), chip = (p) => `<i class="chip${g.mode === 'bot' && p !== g.you ? ' av' : ''}" style="--chip:var(--${g.mode === 'bot' && p !== g.you ? 'avatar' : `face${p}`})">${g.mode === 'bot' && p !== g.you ? `<i style="--chip:var(--face${p})"></i>` : ''}</i>`;
+      const N = (p) => esc(name(p)), face = (p) => (g.levels ? `avatar${p}` : g.mode === 'bot' && p !== g.you ? 'avatar' : ''), chip = (p) => `<i class="chip${face(p) ? ' av' : ''}" style="--chip:var(--${face(p) || `face${p}`})">${face(p) ? `<i style="--chip:var(--face${p})"></i>` : ''}</i>`;
       const score = (s, p) => `<div class="rp-who">${chip(p)}<span class="rp-nm"><b>${N(p)}</b><small>${busy ? '' : s.like && s.n >= 10 ? `played like ${s.like.rating}` : s.n ? `${plural(s.n, 'decision')}` : 'nothing to judge'}</small></span><span class="rp-n"><span class="sr">accuracy </span>${busy || s.acc === null ? '–' : s.acc.toFixed(1)}</span></div>`;
       const go = this.at < 0 ? 'Go through the game' : 'Back to the board', ending = esc(V.ending(g, name)).replace(/\d+–\d+/, '<span class="nb">$&</span>');
       const old = this.page.querySelector('.rp-main'), top = this.page.scrollTop, mainTop = old ? old.scrollTop : 0, had = this.page.contains(document.activeElement) && document.activeElement.dataset.a;
