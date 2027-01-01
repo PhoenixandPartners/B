@@ -147,13 +147,13 @@ p { margin: 0; }
 [data-screen=home] #home { opacity: 1; visibility: visible; }
 [data-screen=home] :is(#left, #right, .center, #note) { visibility: hidden; opacity: 0; }
 #left, #right { transition: opacity .4s; }
-#title { font-size: clamp(46px, min(7.4vw, 17vh), 104px); letter-spacing: -.015em; text-shadow: 0 3px 14px #0007; }
+#title { font-size: clamp(min(46px, 13.2vw), min(7.4vw, 17vh), 104px); letter-spacing: -.015em; text-shadow: 0 3px 14px #0007; }
 .wide #home { left: calc(clamp(18px, 5vw, 84px) + var(--sal)); top: 0; bottom: 0; width: clamp(290px, 38vw, 430px); justify-content: center; }
 .tall #home { left: calc(20px + var(--sal)); right: calc(20px + var(--sar)); bottom: calc(22px + var(--sab)); }
 #stage { transition: transform .9s cubic-bezier(.3, .1, .15, 1); }
 [data-screen=home] #stage { pointer-events: none; }
 [data-screen=home].wide #stage { transform: translate(50%, 5%) perspective(1500px) rotateX(44deg) rotateZ(-23deg) scale(1.5); }
-[data-screen=home].tall #stage { transform: translate(9%, -34%) perspective(1300px) rotateX(48deg) rotateZ(-20deg) scale(1.3); }
+[data-screen=home].tall #stage { transform: translate(9%, calc(-34% - var(--lift, 0px))) perspective(1300px) rotateX(48deg) rotateZ(-20deg) scale(1.3); }
 #menu { display: grid; gap: 10px; }
 .go { display: grid; gap: 1px; text-align: left; padding: 13px 18px; min-height: 58px; align-content: center; border: 0; border-radius: 14px; background: var(--panel); font-weight: 700; font-size: 18px; box-shadow: 0 6px 18px #0005, inset 0 1px 0 #ffffff14; }
 .go small { font-weight: 500; font-size: 14px; color: var(--dim); }

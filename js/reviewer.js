@@ -202,7 +202,7 @@
     what(e) { return e.kind === 'nodouble' ? 'No double' : e.kind === 'double' ? `Double to ${e.rec.v}` : e.kind === 'take' ? 'Take' : 'Drop'; }
     title(e) {
       const who = this.name(e.p), you = who === 'You';
-      if (e.kind === 'move') return `${who}: ${e.rec.d.join('-')}, ${e.rec.steps.length ? R.notation(e.rec.steps) : 'no move'}`;
+      if (e.kind === 'move') return `${who}: ${e.rec.d.join('\u2060-\u2060')}, ${e.rec.steps.length ? R.notation(e.rec.steps) : 'no move'}`;
       if (e.kind === 'nodouble') return `${who} did not double`;
       return e.kind === 'double' ? `${who} ${you ? 'double' : 'doubles'} to ${e.rec.v}` : `${who} ${you ? e.kind : e.kind + 's'}`;
     }
@@ -291,7 +291,7 @@
       const luck = move && a && Math.abs(a.luck || 0) >= 0.45 ? a.luck : 0, last = this.at === this.rep.events.length - 1 ? this.finale() : '';
       const say = move ? (r.steps.length ? `${N} played ${R.notation(r.steps)} with ${r.d.join('-')}` : `${N} rolled ${r.d.join('-')}`) : '';
       const mean = bad && e.err >= 0.04 && (!tight || this.meant === undefined || this.meant === this.at) ? (this.meant = this.at, `Cost ${e.err.toFixed(2)}: ${V.perGame(e.err)} such choices turn one win into a loss.`) : '';
-      $('rv-say').innerHTML = `<div class="rv-h">${c ? badge(c, 'lg') : ''}<h2>${c ? (move ? K[c].name : V.verdictOn(e)) : a ? '' : 'Not judged yet'}${bad && move ? `<small aria-hidden="true">${esc(this.name(e.p))}, with ${e.rec.d.join('-')}</small>` : move ? '' : `<small>${esc(this.title(e))}</small>`}</h2>${bad && move && (this.neutral || you) ? `<button type="button" class="rv-try" data-go="rev" data-a="retry" aria-label="Try this move again">${ICON.again}<span>Try again</span></button>` : ''}</div>${move ? `<p class="rv-what${bad ? ' sr' : ''}">${esc(say)}</p>` : ''}${bad || !move ? '<div id="rv-duel"></div>' : ''}<p class="rv-why">${esc(words.join(' '))}</p>${mean ? `<p class="rv-mean">${mean}</p>` : ''}${luck ? `<p class="rv-luck">${badge('roll')}<span>${luck > 0 ? 'A lucky roll' : 'An unlucky roll'}: ${Math.abs(luck).toFixed(2)} points ${luck > 0 ? 'better' : 'worse'} than average.</span></p>` : ''}${last ? `<p class="rv-last">${esc(last)}</p>` : ''}`;
+      $('rv-say').innerHTML = `<div class="rv-h">${c ? badge(c, 'lg') : ''}<h2>${c ? (move ? K[c].name : V.verdictOn(e)) : a ? '' : 'Not judged yet'}${bad && move ? `<small aria-hidden="true">${esc(this.name(e.p))}, with <span class="nb">${e.rec.d.join('-')}</span></small>` : move ? '' : `<small>${esc(this.title(e))}</small>`}</h2>${bad && move && (this.neutral || you) ? `<button type="button" class="rv-try" data-go="rev" data-a="retry" aria-label="Try this move again">${ICON.again}<span>Try again</span></button>` : ''}</div>${move ? `<p class="rv-what${bad ? ' sr' : ''}">${esc(say)}</p>` : ''}${bad || !move ? '<div id="rv-duel"></div>' : ''}<p class="rv-why">${esc(words.join(' '))}</p>${mean ? `<p class="rv-mean">${mean}</p>` : ''}${luck ? `<p class="rv-luck">${badge('roll')}<span>${luck > 0 ? 'A lucky roll' : 'An unlucky roll'}: ${Math.abs(luck).toFixed(2)} points ${luck > 0 ? 'better' : 'worse'} than average.</span></p>` : ''}${last ? `<p class="rv-last">${esc(last)}</p>` : ''}`;
       this.alts(e); this.bar();
       $('rv-body').scrollTop = 0; $('rv-body').classList.remove('listing'); this.fold();
       $('rv-n').textContent = `${this.at + 1} of ${this.rep.events.length}`; $('rv-count').setAttribute('aria-expanded', 'false');

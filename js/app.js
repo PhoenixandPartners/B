@@ -54,6 +54,7 @@
         if (h < w * 1.04) h = Math.min(room, w * 0.84);
       }
       this.play.view.resize(Math.floor(w), Math.floor(Math.max(200, h)));
+      this.lift();
       clearTimeout(this.tt);
       this.tt = setTimeout(() => this.paintTable(), this.painted ? 120 : 0);
     },
@@ -63,6 +64,13 @@
       const z = Math.max(1, Math.round((20 * el.offsetWidth) / x.measureText(el.textContent).width) / 20) || 1;
       root.style.setProperty('--tz', z); root.classList.toggle('xl', z >= 1.15);
       return z >= 1.15;
+    },
+    lift() { // upright, the board behind the menu keeps clear of the title
+      if (this.screen !== 'home' || !app.classList.contains('tall')) return;
+      const b = $('stage'), w = b.offsetWidth / 2, h = b.offsetHeight / 2, m = new DOMMatrix('perspective(1300px) rotateX(48deg) rotateZ(-20deg) scale(1.3)'); // as in app.css
+      const low = Math.max(...[[-w, h], [w, h]].map(([x, y]) => { const q = m.transformPoint(new DOMPoint(x, y)); return q.y / q.w; }));
+      const over = b.offsetParent.getBoundingClientRect().top + b.offsetTop + h - 0.68 * h + low - $('title').getBoundingClientRect().top;
+      app.style.setProperty('--lift', `${Math.max(0, Math.round(over))}px`);
     },
     paintTable() {
       this.painted = true;
@@ -98,9 +106,10 @@
       }
       const cup = Cups.homeButton(); // a tournament in progress is offered beside the friendly match, never instead of it
       if (first && cup.first) first = `<div class="duo">${first}${cup.first}</div>`; else first += cup.first;
-      $('menu').innerHTML = `${first}<button class="go ${first ? '' : 'first'}" data-go="bot">Play the computer<small>Nine opponents, from newcomer to master</small></button><div class="duo"><button class="go" data-go="cup-list">Tournaments<small>${cup.small}</small></button><button class="go" data-go="two">Two players<small>Share this screen</small></button></div>
+      $('menu').innerHTML = `${first}<button class="go ${first ? '' : 'first'}" data-go="bot">Play the computer<small>From newcomer to master</small></button><div class="duo"><button class="go" data-go="cup-list">Tournaments<small>${cup.small}</small></button><button class="go" data-go="two">Two players<small>Share this screen</small></button></div>
         <div class="quad five">${[['learn', 'learn', 'Learn'], ['trophies', 'cup', 'Trophies'], ['boards', 'boards', 'Boards'], ['stats', 'stats', 'Stats'], ['settings', 'gear', 'Settings']].map(([a, i, t]) => `<button data-go="${a}">${icon(i)}${t}</button>`).join('')}</div>`;
       this.avatar(s || { mode: 'bot', level: S.last.level }); // ready before the game is
+      this.lift();
       if (s) { v.clearDice(); v.show(root.BG.unpack(s.board), { glide: true }); if (s.dice) { v.setDice(s.turn, R.diceList(...s.dice)); v.useDice(s.turn, s.left); } v.setCube({ show: s.cubeOn && s.length !== 1, value: s.cube, owner: s.owner, offer: false }); } else this.demo();
     },
     // With nothing to resume, the board behind the menu plays itself, gently.
@@ -311,7 +320,7 @@
       const tile = (v, t) => `<div><b>${v}</b><span>${t}</span></div>`, acc = (x) => (x ? (x.acc === null ? '–' : x.acc.toFixed(1)) : '<i class="wait"></i>'), net = r ? r.dice : 0;
       box.innerHTML = tile(acc(r && r.you), `${two ? 'Player 1’s' : 'your'} accuracy`) + tile(acc(r && r.them), `${esc(foe)}’s accuracy`) + (two ? '' : tile(r ? `${net >= 0 ? '+' : '−'}${Math.abs(net).toFixed(1)}` : '<i class="wait"></i>', r ? (Math.abs(net) < 0.15 ? 'luck, about even' : net > 0 ? 'luck, in your favour' : 'luck, against you') : 'luck'));
       $('perf-note').className = left ? 'dim' : '';
-      $('perf-note').textContent = left ? `Going over the game, ${plural(left, 'move')} to go` : two || !Review.verdict ? '' : Review.verdict(g, r, (q) => p.name(q));
+      $('perf-note').textContent = left ? `Going over the game, ${plural(left, 'move')} to go` : two || !Review.verdict ? '' : `${Review.verdict(g, r, (q) => p.name(q))}.`;
       this.more();
     },
     report(g) { if (this.rep && this.rep.g === g) return this.rep.r; const r = Review.report(g, g.mode === 'bot' ? g.you : 0, known); this.rep = { g, r }; return r; },
