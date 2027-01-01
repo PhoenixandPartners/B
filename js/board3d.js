@@ -314,8 +314,9 @@
     makeDie(p, v) { const mesh = new T.Mesh(this.dieKit[p].geo, this.dieKit[p].mat.clone()); mesh.castShadow = mesh.receiveShadow = true; mesh.scale.setScalar(this.ds); mesh.visible = false; this.scene.add(mesh); return { v, p, mesh, used: false }; }
     putDie(w, x, y, z, q) { w.mesh.visible = true; w.mesh.position.set(x, y, z); w.mesh.quaternion.set(...q); }
     field(p) { const g = this.g, f = p === this.viewer ? g.right : g.left; return { x0: f.x - g.w / 2, x1: f.x + f.w - g.w / 2, z0: -g.left.h / 2, z1: g.left.h / 2 }; }
-    posts() { // every checker lying on a field: dice bounce off them and never come to rest on one
-      const o = [], q = this.seat.size; for (const p of [0, 1]) for (let l = 0; l < 24; l++) this.stacks[p][l].forEach((_, k) => { const s = M.rest(this.g, q, p === this.viewer, l, k); o.push({ x: s.x, z: s.z, r: this.g.d / 2, top: s.y + q.thick }); });
+    cubeLies() { const c = this.cubeState, g = this.g; return c.show && !c.offer && c.owner < 0 && !g.cubeTray ? { x: (g.homeRight ? g.left.x : g.right.x + g.right.w - 1.2 * g.cw) + 0.6 * g.cw - g.w / 2, z: 0 } : null; } // on the field itself: boards without a tray for it
+    posts() { // every checker lying on a field, and the cube: dice bounce off them and never come to rest on one
+      const o = [], q = this.seat.size, cube = this.cubeLies(); if (cube) o.push({ ...cube, r: this.cubePx * 0.6, top: this.cubePx }); for (const p of [0, 1]) for (let l = 0; l < 24; l++) this.stacks[p][l].forEach((_, k) => { const s = M.rest(this.g, q, p === this.viewer, l, k); o.push({ x: s.x, z: s.z, r: this.g.d / 2, top: s.y + q.thick }); });
       return o;
     }
     // The middle of the board belongs to the buttons and messages; dice keep out of it, as far as there is room.
@@ -327,9 +328,10 @@
     // The part of the board where a die would show behind this rectangle of the screen: its foot is lowest in the picture, its far top edge highest.
     behind(l, t, r, b) { const c = this.seat.cam, p = M.unproject(c, l, t, 0), q = M.unproject(c, r, b, this.ds), o = M.unproject(c, l, b, 0), e = M.unproject(c, r, t, 0); return { x0: Math.min(p.x, o.x), x1: Math.max(q.x, e.x), z0: p.z, z1: q.z }; }
     spots(p, n) { // side by side in the clear part of the field, two by two where there is no room for a row
-      const box = this.field(p), s = this.ds, posts = this.posts(), right = box.x0 > 0;
+      const box = this.field(p), s = this.ds, posts = this.posts(), right = box.x0 > 0, cube = this.cubeLies(), e = this.cubePx * 0.7;
+      const x0 = cube && !right && cube.x < 0 ? cube.x + e : box.x0, x1 = cube && right && cube.x > 0 ? cube.x - e : box.x1; // beside the cube, not around it
       for (const r of [0, 1, 2]) {
-        const keep = this.keepOut(r), a = right ? Math.max(box.x0, keep.length ? keep[0].x1 : -1e9) : box.x0, b = right ? box.x1 : Math.min(box.x1, keep.length ? keep[0].x0 : 1e9);
+        const keep = this.keepOut(r), a = right ? Math.max(x0, keep.length ? keep[0].x1 : -1e9) : x0, b = right ? x1 : Math.min(x1, keep.length ? keep[0].x0 : 1e9);
         for (const [gap, cols] of [[1.5, n], [1.34, n], [1.42, 2], [1.31, 2]]) {
           const rows = Math.ceil(n / cols); if (cols > n || cols * gap * s > b - a) continue;
           const at = M.places([...Array(n).keys()].map((i) => ({ x: (a + b) / 2 + ((i % cols) - (cols - 1) / 2) * gap * s, z: (((i / cols) | 0) - (rows - 1) / 2) * gap * s + (rows === 1 ? (i % 2 ? 1 : -1) * s * 0.07 : 0) })), { s, box, posts, keep });
@@ -390,10 +392,11 @@
       if (this.gl) this.wake();
     }
     diceAt(e) { const [x, y] = this.spotOf(e), r = ((this.ds * this.seat.cam.f) / this.seat.cam.dist) * 0.78; return this.diceEls.some((a) => a.some((w) => { const q = M.project(this.seat.cam, w.x, this.ds / 2, w.z); return Math.hypot(q.x - x, q.y - y) < r; })); }
-    // If a button appears where dice lie, the dice move over.
+    // If a button appears where dice lie, or the cube is put there, the dice move over.
     clearButtons() {
       if (!this.seat || !this.gl || this.tweens.some((t) => Array.isArray(t.tag))) return;
       const o = this.host.getBoundingClientRect(), pad = 3, keep = [...this.host.querySelectorAll('.center button:not([hidden])')].map((b) => b.getBoundingClientRect()).filter((r) => r.width).map((r) => this.behind(r.left - o.left - pad, r.top - o.top - pad, r.right - o.left + pad, r.bottom - o.top + pad));
+      const l = this.cubeLies(), k = this.cubePx * 0.45; if (l) keep.push({ x0: l.x - k, x1: l.x + k, z0: l.z - k, z1: l.z + k });
       if (!keep.length) return;
       for (const p of [0, 1]) {
         const els = this.diceEls[p], m = this.ds * 0.7; if (!els.length || !els.some((w) => keep.some((r) => w.x > r.x0 - m && w.x < r.x1 + m && w.z > r.z0 - m && w.z < r.z1 + m))) continue;
@@ -411,7 +414,8 @@
       const box = this.made('cube', faces.join(), (own) => { const m = own(new T.Mesh(own(K.blockShape(K.CUBE, 0.11)), own(new T.MeshStandardMaterial({ map: own(K.skin(K.cubeSkin(faces))), roughness: 0.45, envMapIntensity: 0.85 })))); m.castShadow = m.receiveShadow = true; this.scene.add(m); return m; });
       box.visible = !!c.show; if (!c.show) { box.at = null; this.wake(); return; }
       const mine = c.owner === this.viewer, px = this.cubePx * (c.offer ? 1.5 : 1), X = (x) => x - g.w / 2, end = g.left.h / 2 - px / 2 - g.cw * 0.12, tray = g.cubeTray;
-      const at = c.offer ? { x: X(g.left.x + g.left.w * 0.5), z: 0, y: 0 } : tray ? { x: X(tray.x + tray.w / 2), z: c.owner < 0 ? 0 : mine ? end : -end, y: 0 } : c.owner < 0 ? { x: X(g.homeRight ? g.left.x : g.right.x + g.right.w - 1.2 * g.cw) + 0.6 * g.cw, z: 0, y: 0 } : { x: X(g.cx), z: mine ? end : -end, y: this.seat.size.rail };
+      const at = c.offer ? { x: X(g.left.x + g.left.w * 0.5), z: 0, y: 0 } : tray ? { x: X(tray.x + tray.w / 2), z: c.owner < 0 ? 0 : mine ? end : -end, y: 0 } : c.owner < 0 ? { ...this.cubeLies(), y: 0 } : { x: X(g.cx), z: mine ? end : -end, y: this.seat.size.rail };
+      if (this.cubeLies()) this.clearButtons();
       const n = K.CUBE[faces.indexOf(v)], up = [0, 1, 0], first = M.between(n, up);
       // upright for the reader: find the quarter turn that brings the figure's foot towards us
       const foot = Math.abs(n[1]) ? [0, 0, n[1]] : [0, -1, 0], now = M.spin(first, foot), yaw = Math.atan2(now[0], now[2]), to = { x: at.x, y: at.y + px / 2, z: at.z, s: px, q: M.qmul(M.qaxis(0, 1, 0, -yaw + (c.owner < 0 && !c.offer ? PI / 2 : 0)), first) }, a = box.at;
