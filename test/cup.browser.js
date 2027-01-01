@@ -83,9 +83,9 @@ async function tournament(base, [event, length, level], n) {
       await page.waitForTimeout(400); ok(errors, cup === await page.evaluate(() => JSON.stringify(BG.CupUI.c.matches.map((m) => [m.score, m.won]))), 'the tables went on without the person');
       await page.evaluate(() => BG.App.home()); friendly = await saved(); await page.click('#menu [data-go=cup]'); continue;
     }
-    if (!watched && await page.$('.cu-m.now:not(.mine) .live')) { // watch a live table for a while, then leave
+    if (!watched && await page.$('.cu-m.now:not(.mine) .cu-on')) { // watch a live table for a while, then leave
       watched = true;
-      await page.evaluate(() => { const b = [...document.querySelectorAll('.cu-m.now:not(.mine)')].find((x) => x.querySelector('.live')); b.click(); });
+      await page.evaluate(() => { const b = [...document.querySelectorAll('.cu-m.now:not(.mine)')].find((x) => x.querySelector('.cu-on')); b.click(); });
       await page.waitForTimeout(200); if (await page.evaluate(() => !BG.CupUI.watching)) { notes.push('the table was over before it could be watched'); continue; }
       await page.click('[data-a=speed]'); await page.click('[data-a=speed]'); await page.waitForFunction(() => !BG.CupUI.watching || BG.CupUI.watching.i > 4 || BG.CupUI.watching.k > 0, null, { timeout: 20000 }).catch(() => errors.push('the watched match did not move'));
       for (const a of ['play', 'prev', 'prev', 'next', 'play', 'skip']) await page.click(`[data-a=${a}]`);

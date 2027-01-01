@@ -67,6 +67,7 @@
     },
     lift() { // upright, the board behind the menu keeps clear of the title
       if (this.screen !== 'home' || !app.classList.contains('tall')) return;
+      if (this.play.view.solid) return this.play.view.clearOf($('title')); // the 3D board has a camera to move instead
       const b = $('stage'), w = b.offsetWidth / 2, h = b.offsetHeight / 2, m = new DOMMatrix('perspective(1300px) rotateX(48deg) rotateZ(-20deg) scale(1.3)'); // as in app.css
       const low = Math.max(...[[-w, h], [w, h]].map(([x, y]) => { const q = m.transformPoint(new DOMPoint(x, y)); return q.y / q.w; }));
       const over = b.offsetParent.getBoundingClientRect().top + b.offsetTop + h - 0.68 * h + low - $('title').getBoundingClientRect().top;
@@ -83,7 +84,7 @@
       const st = document.documentElement.style;
       for (const [k, v] of Object.entries(b.ui)) st.setProperty('--' + k, v);
       document.querySelector('meta[name=theme-color]').content = b.ui.table2;
-      this.play.view.setLook({ board: b.key, set: S.set, numbers: S.numbers, homeRight: S.homeRight });
+      this.play.view.setLook({ board: b.key, set: S.set, numbers: S.numbers, homeRight: S.homeRight, view: S.view });
       if (all) this.paintTable();
     },
 
@@ -221,10 +222,16 @@
     },
 
     boards() {
-      this.open('Boards', `<div><span class="lab">Board</span><div class="looks">${Art.BOARDS.map((b) => { const lock = b.prize && won(b.prize) < 3; return `<button data-board="${b.key}" aria-pressed="${b.key === S.board}" ${lock ? `class="lock" data-why="Win a match to 7 against ${esc(this.level(b.prize).name)}, without hints, to win this board."` : ''}><canvas></canvas>${lock ? icon('lock') : ''}${esc(b.name)}</button>`; }).join('')}</div></div>
+      this.open('Boards', `${this.views()}<div><span class="lab">Board</span><div class="looks">${Art.BOARDS.map((b) => { const lock = b.prize && won(b.prize) < 3; return `<button data-board="${b.key}" aria-pressed="${b.key === S.board}" ${lock ? `class="lock" data-why="Win a match to 7 against ${esc(this.level(b.prize).name)}, without hints, to win this board."` : ''}><canvas></canvas>${lock ? icon('lock') : ''}${esc(b.name)}</button>`; }).join('')}</div></div>
         <div><span class="lab">Checkers</span><div class="looks sets"><button data-set="" aria-pressed="${!S.set}"><canvas></canvas>Matched</button>${Art.SETS.map((x) => `<button data-set="${x.key}" aria-pressed="${x.key === S.set}"><canvas></canvas>${esc(x.name)}</button>`).join('')}</div></div>
         ${Art.PRIZES ? `<div><span class="lab">Prizes, won from opponents</span><div class="looks sets">${Art.PRIZES.map((x) => { const lock = won(x.from) < 2; return `<button data-set="${x.key}" aria-pressed="${x.key === S.set}" ${lock ? `class="lock" data-why="Win a match to 3 or longer against ${esc(this.level(x.from).name)}, without hints, and these are yours."` : ''}><canvas></canvas>${lock ? icon('lock') : ''}${esc(x.name)}</button>`; }).join('')}</div></div>` : ''}<p id="why" class="dim" role="status"></p>`, '<button class="btn pri fill" data-go="close">Done</button>', true);
       this.paintLooks();
+    },
+    views() { return `<fieldset><legend>View</legend><div class="pick">${[['2d', 'Flat'], ['3d', '3D']].map(([v, n]) => `<label><input type="radio" name="s-view" data-s="view" value="${v}" ${S.view === v ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></fieldset>`; },
+    viewed(solid, why) { // the board has changed over, or could not
+      this.lift();
+      if (why) { Store.set('view', '2d'); this.say('Showing the flat board', `${why}.`); }
+      for (const i of sheet.querySelectorAll('[name=s-view]')) i.checked = i.value === (solid ? '3d' : '2d');
     },
     paintLooks() {
       for (const b of sheet.querySelectorAll('[data-board]')) { const k = b.dataset.board; Painter.canvas(b.firstChild, 'thumb', [k, S.set || Art.BOARDS.find((x) => x.key === k).set, 150, 108, { dpr: 2 }], { live: () => b.isConnected }); }
@@ -248,7 +255,7 @@
     settings() {
       const sw = (k, t, n = '') => `<label class="sw"><div>${t}${n ? `<small>${n}</small>` : ''}</div><input type="checkbox" id="s-${k}" data-s="${k}" ${S[k] ? 'checked' : ''}></label>`;
       const seg = (k, t, o) => `<fieldset><legend>${t}</legend><div class="pick">${o.map(([v, n]) => `<label><input type="radio" name="s-${k}" data-s="${k}" value="${v}" ${S[k] === v ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></fieldset>`;
-      this.open('Settings', `${seg('moves', 'Moving a checker', [['choose', 'Tap, then choose'], ['onetap', 'One tap']])}
+      this.open('Settings', `${this.views()}${seg('moves', 'Moving a checker', [['choose', 'Tap, then choose'], ['onetap', 'One tap']])}
         ${seg('speed', 'Speed', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast'], ['instant', 'Instant']])}
         ${seg('coach', 'Coach', [['off', 'Off'], ['blunders', 'Big mistakes'], ['mistakes', 'All mistakes']])}
         <div class="sws">${sw('confirm', 'Confirm each turn', 'Off: the turn ends as soon as the last die is used, with no undo after that.')}
@@ -260,6 +267,10 @@
     setting(k, v) {
       Store.set(k, v);
       if (k === 'sound') { Sound.on = v; if (v) Sound.play('place'); }
+      if (k === 'view') { // the 3D parts are fetched the first time
+        const slow = setTimeout(() => this.say('Getting the 3D board', 'Only the first time takes a moment.'), 700);
+        this.play.view.setView(v).then(() => clearTimeout(slow)); return;
+      }
       if (k === 'numbers' || k === 'homeRight') this.look(false);
       if (k === 'speed') { this.play.view.speed = this.play.speed; }
       if (this.screen === 'play' && this.play.m && !this.play.rev && !this.play.busy) this.play.mark();
@@ -270,6 +281,7 @@
       const p = this.play, s = p.s, live = s.phase !== 'over' && s.phase !== 'opening' && !p.rev;
       const canQuit = live;
       this.open('Menu', `<div class="opts">
+        <button class="btn" data-go="view">${S.view === '3d' ? 'Switch to the flat board' : 'Switch to the 3D board'}</button>
         <button class="btn" data-go="dice">Dice record</button><button class="btn" data-go="boards">Boards and checkers</button><button class="btn" data-go="settings">Settings</button><button class="btn" data-go="rules">Rules</button>
         ${document.fullscreenEnabled ? `<button class="btn" data-go="full">${document.fullscreenElement ? 'Leave full screen' : 'Full screen'}</button>` : ''}
         ${live ? `<button class="btn" data-go="resign" ${canQuit ? '' : 'disabled'}>Resign this game</button>` : ''}${s.cup ? '<button class="btn" data-go="cup-giveup">Give up this match</button><button class="btn" data-go="cup">See the tournament</button>' : ''}</div>`, '<button class="btn fill" data-go="home">Save and leave</button><button class="btn pri fill" data-go="close">Back to the game</button>');
@@ -367,10 +379,15 @@
       if (fresh.length) this.toast(fresh);
     },
     toast(list) {
+      this.pop(list.map((x) => `${medal(x.key, 48, x.tier)}<div><b>${esc(x.name)}</b><small>${esc(x.how)}</small></div>`).join(''));
+      paintMedals($('toast')); Sound.play('win', 0.6);
+    },
+    say(title, text) { this.pop(`<div style="margin-left:8px"><b>${esc(title)}</b><small>${esc(text)}</small></div>`); },
+    pop(html) {
       const t = $('toast');
-      t.innerHTML = list.map((x) => `${medal(x.key, 48, x.tier)}<div><b>${esc(x.name)}</b><small>${esc(x.how)}</small></div>`).join('');
+      t.innerHTML = html;
       (sheet.open ? sheet : document.body).append(t);
-      t.hidden = false; paintMedals(t); Sound.play('win', 0.6);
+      t.hidden = false;
       clearTimeout(this.toastT); this.toastT = setTimeout(() => { t.hidden = true; document.body.append(t); }, 5000);
     },
     trophies() {
@@ -447,7 +464,7 @@
       const f = {
         close: () => this.close(), resume: () => this.resume(), bot: () => this.newMatch('bot'), two: () => this.newMatch('two'), begin: () => this.startNew(),
         learn: () => root.BG.Learn.list(this), boards: () => this.boards(), stats: () => this.stats(), trophies: () => this.trophies(), settings: () => this.settings(), menu: () => (root.BG.Learn.active ? root.BG.Learn.exit() : this.menu()), hint: () => p.hint(),
-        dice: () => this.dice(), verify: () => this.verify(), rules: () => this.rules(), full: () => this.full(), resign: () => this.resign(), 'resign-yes': () => this.resign(true),
+        dice: () => this.dice(), verify: () => this.verify(), rules: () => this.rules(), full: () => this.full(), view: () => { this.close(); this.setting('view', S.view === '3d' ? '2d' : '3d'); }, resign: () => this.resign(), 'resign-yes': () => this.resign(true),
         home: () => this.home(), next: () => this.nextGame(), another: () => this.begin({ level: b.dataset.level, chosen: b.dataset.level }), review: () => { const m = p.m; p.review(p.last, () => { this.enter(m); }); },
         'review-game': () => { const g = Store.games().find((x) => x.result.at === +b.dataset.at); if (g) p.review(g, () => { this.home(); this.stats(); }); },
         rev: () => p.rev && p.rev.action(b.dataset.a),
@@ -459,6 +476,7 @@
     init() {
       Sound.on = S.sound;
       this.play = new Play(this);
+      this.play.view.onView = (solid, why) => this.viewed(solid, why);
       Cups.init(); Friend.init();
       const mode = () => { const wide = innerWidth > innerHeight * 1.08; app.classList.toggle('wide', wide); app.classList.toggle('tall', !wide); };
       mode();

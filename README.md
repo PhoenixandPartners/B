@@ -1,12 +1,13 @@
 # Backgammon
 
-A complete backgammon game for phone, tablet and desktop. No build step, no
-dependencies, no accounts, no ads.
+A complete backgammon game for phone, tablet and desktop. No build step, nothing
+to install, no accounts, no ads.
 
 ```
 npm run serve     # http://localhost:8080
-npm test          # rules, dice, matches, engine, lessons, trophies, review, online play
+npm test          # rules, dice, matches, engine, lessons, trophies, review, 3D, online play
 npm run test:browser   # plays whole games, tournaments and online matches through the real page (needs Playwright)
+VIEW=3d npm run test:browser   # the same on the 3D board
 ```
 
 Opening `index.html` straight from disk also works.
@@ -37,6 +38,7 @@ Opening `index.html` straight from disk also works.
 - **Eight short lessons** on the real board, from which way to move to when to
   double.
 - **Boards and checkers** chosen separately, including a high-contrast board.
+- **Flat or 3D**, switched at any moment from the menu, Boards or Settings. See below.
 - A match is saved after every action and picks up exactly where it stopped.
 - Works with keyboard and screen readers, and respects reduced motion.
 
@@ -131,6 +133,22 @@ The scale is points lost against the best move at the current stake: under 0.02 
 fine, 0.04 a mistake, 0.08 a blunder. Accuracy is the average of
 `100 × e^(−7.5 × loss)` over the moves that were not forced.
 
+## The 3D board
+
+The same board as a solid object under a lamp, with every board and checker set
+carried over from the flat artwork. Flat is the default. The 3D parts (about
+600 KB) are fetched the first time 3D is switched on, and if they cannot be
+loaded or the browser has no WebGL 2, the game says so and stays flat.
+
+It only draws. The position, the turn and the dice come from the same code as on
+the flat board. A throw is worked out as two tumbling cubes, and the numbers, which
+were fixed before the throw began, are put on the cubes so that the right ones
+finish on top. No face changes on the way; `test/solid.test.js` checks that for
+all 36 rolls.
+
+Nothing is drawn while nothing moves, and a device that cannot keep up gets a
+slightly softer picture instead of a slower one.
+
 ## The dice
 
 Before the first roll of a game, 32 random bytes are drawn from the device's
@@ -196,6 +214,9 @@ not an oracle.
 | `js/geo.js`, `js/art.js` | Where everything sits, and painting it |
 | `js/painter.js`, `js/paint-worker.js` | Keeps the painting off the main thread, and keeps what is painted |
 | `js/board.js` | The board on screen: checkers, dice, cube, touch, keyboard |
+| `js/board3d.js`, `board3d.css` | The same board in 3D, loaded when it is first wanted |
+| `js/solid.js`, `js/craft3d.js` | For 3D: camera, stacking and tumbling dice; shapes and surfaces |
+| `js/vendor/three.min.js` | The parts of three.js the 3D board uses |
 | `js/play.js` | Runs a match: turns, undo, hints, coach |
 | `js/review.js`, `js/reviewer.js` | The game review: judgement and words, then the screens (styled in `css/review.css`) |
 | `js/learn.js`, `js/trophies.js`, `js/store.js`, `js/sound.js` | Lessons, trophies, saving, sound |
@@ -216,3 +237,17 @@ Nothing is sent anywhere else.
 
 The fonts in `fonts/` (Rozha One and Hanken Grotesk) are under the SIL Open Font
 License; the licence texts are beside them.
+
+`js/vendor/three.min.js` is three.js 0.188.0 under the MIT License
+(`js/vendor/three.LICENSE.txt`), cut down to what `js/board3d.js` and
+`js/craft3d.js` use. To make it again: install `three` and `esbuild` from npm in an
+empty folder, write an entry file with `export { ... } from 'three'` naming the
+classes and constants those two files mention as `T.`, and run
+
+```
+esbuild entry.js --bundle --minify --format=iife --global-name=THREE --target=es2020 --outfile=three.min.js
+```
+
+The copy here was also given an empty stand-in for the headset code
+(`WebXRManager`) and had comments and spare spaces removed from the shader texts,
+which only makes it smaller.

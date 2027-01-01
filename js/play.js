@@ -20,7 +20,7 @@
       this.view = new root.BG.Board($('board'), {
         lift: (i) => this.lift(i), tap: (i) => this.tap(i), drop: (a, b) => this.go(a, b), cancel: () => this.mark(), dice: () => this.tapDice(),
       });
-      this.view.sound = this.noise = (n, v) => { Sound.play(n, v); if (S.buzz && n !== 'shake' && navigator.vibrate && this.touched) navigator.vibrate(n === 'hit' ? 18 : 7); };
+      this.view.sound = this.noise = (n, v) => { Sound.play(n, v); if (S.buzz && !/shake|rattle|die/.test(n) && navigator.vibrate && this.touched) navigator.vibrate(n === 'hit' ? 18 : 7); };
       this.view.repaint = () => {
         if (this.rev && !this.practice) return this.rev.draw(false);
         if (!this.m) return;
@@ -502,7 +502,7 @@
       if (!this.rev && s.cup) { const h = root.BG.CupUI.panel(s); if (this.panelHtml !== h || !$('match').querySelector('.cu-tag')) $('match').innerHTML = this.panelHtml = h; }
       if (!this.rev && s.mode === 'two' && s.length) $('match').innerHTML = `<b>${s.crawford ? 'Crawford game' : `Match to ${s.length}`}</b>Game ${s.gameNo}`;
       const goal = [0, 1].map((p) => R.pips(b, p));
-      if (now) { this.shown = goal; clearInterval(this.count); return; }
+      if (now) { this.shown = goal; clearInterval(this.count); this.count = null; return; }
       if (goal.some((g, p) => g !== this.shown[p]) && !this.count) { // the pip count ticks down (or jumps up after a hit)
         this.count = setInterval(() => {
           const g2 = [0, 1].map((p) => R.pips(this.rev && this.rev.board ? this.rev.board : this.m.board, p));

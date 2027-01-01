@@ -385,7 +385,7 @@
     },
     menu() {
       const p = this.app.play, r = this.room, full = document.fullscreenEnabled, live = r.status === 'play', may = live && p.mine() && r.core.can(r.you, 'g1');
-      this.app.open('Menu', `<div class="opts"><button class="btn" data-go="dice">Dice record</button><button class="btn" data-go="boards">Boards and checkers</button><button class="btn" data-go="settings">Settings</button><button class="btn" data-go="rules">Rules</button>${full ? `<button class="btn" data-go="full">${document.fullscreenElement ? 'Leave full screen' : 'Full screen'}</button>` : ''}
+      this.app.open('Menu', `<div class="opts"><button class="btn" data-go="view">${S.view === '3d' ? 'Switch to the flat board' : 'Switch to the 3D board'}</button><button class="btn" data-go="dice">Dice record</button><button class="btn" data-go="boards">Boards and checkers</button><button class="btn" data-go="settings">Settings</button><button class="btn" data-go="rules">Rules</button>${full ? `<button class="btn" data-go="full">${document.fullscreenElement ? 'Leave full screen' : 'Full screen'}</button>` : ''}
         ${live ? `<button class="btn" data-go="friend-resign" ${may ? '' : 'disabled'}>Resign this game</button><button class="btn" data-go="friend-end">End this match</button>` : ''}<button class="btn" data-go="friend" id="fr-page"></button></div>${live && !may ? '<p class="dim">You can resign when it is your turn.</p>' : ''}`, '<button class="btn fill" data-go="home">Leave for now</button><button class="btn pri fill" data-go="close">Back to the game</button>');
       $('fr-page').textContent = `See ${this.name}’s page`;
     },

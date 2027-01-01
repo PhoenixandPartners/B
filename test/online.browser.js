@@ -1,5 +1,6 @@
 // Two people, two browsers, one match: plays the online game through the real pages against a
 // shared fake database that enforces the access rules (fakedb.js, fakepage.js). Needs Playwright:
+// VIEW=3d plays on the 3D board, which is slow without a graphics card.
 //   node test/online.browser.js [match | away | trouble | tamper | look | words | none ...]   (all of them by default)
 const path = require('node:path');
 const { World } = require('./fakedb.js'), { serve, visitor } = require('./fakepage.js'), O = require('../js/online.js');
@@ -10,9 +11,10 @@ const ROOT = process.env.SITE || path.join(__dirname, '..'), sleep = (ms) => new
 const NAMES = { ann: 'Anna', bob: 'Ben <b>x</b>' }, FAST = { delay: () => 2 + Math.random() * 12 };
 let seed = +(process.env.SEED || 7); const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 
-const setup = () => { // before the page's own scripts: no waiting, and a hand that plays
+const VIEW = process.env.VIEW || '2d', SLOW = VIEW === '3d' ? 5 : 1;
+const hands = (view) => { // before the page's own scripts: no waiting, and a hand that plays
   if (location.protocol === 'about:') return;
-  if (!localStorage.getItem('backgammon.v2.settings')) localStorage.setItem('backgammon.v2.settings', JSON.stringify({ speed: 'instant', coach: 'off', sound: false, last: { mode: 'bot', level: 'bibi', length: 3, cube: true, side: 'light' } }));
+  if (!localStorage.getItem('backgammon.v2.settings')) localStorage.setItem('backgammon.v2.settings', JSON.stringify({ speed: 'instant', coach: 'off', view, sound: false, last: { mode: 'bot', level: 'bibi', length: 3, cube: true, side: 'light' } }));
   const later = setTimeout; window.setTimeout = (f, ms, ...a) => later(f, ms > 30 && ms < 2000 ? 15 : ms, ...a);
   window.look = () => {
     const F = BG.Friend, r = F.room, p = BG.App.play, s = p.m && p.m.s, c = r && r.cur, t = r && r.core && r.core.s, sh = document.getElementById('sheet');
@@ -40,6 +42,7 @@ const setup = () => { // before the page's own scripts: no waiting, and a hand t
     return 'moved';
   };
 };
+const setup = `(${hands})('${VIEW}')`;
 
 class Table {
   constructor(name, o = {}) { Object.assign(this, { name, bad: [], did: {}, want: new Set(), world: new World() }, o); Table.last = this; }
@@ -53,7 +56,7 @@ class Table {
   async load(v) { await v.page.goto(this.base); await v.page.waitForFunction(() => BG.Friend.state === 'ready' || BG.Friend.state === 'local', null, { timeout: 8000 }).catch(() => {}); }
   look(i) { return this.p[i].page.evaluate(() => look()); }
   both() { return Promise.all([this.look(0), this.look(1)]); }
-  async until(f, t, ms = 9000) { const end = Date.now() + ms; let l; for (;;) { l = await this.both(); if (f(...l)) return l; if (Date.now() > end) { this.bad.push(`waited in vain: ${t}: ${JSON.stringify(l.map((x) => ({ ...x, truth: undefined, board: undefined })))}`); return null; } await sleep(25); } }
+  async until(f, t, ms = 9000) { const end = Date.now() + ms * SLOW; let l; for (;;) { l = await this.both(); if (f(...l)) return l; if (Date.now() > end) { this.bad.push(`waited in vain: ${t}: ${JSON.stringify(l.map((x) => ({ ...x, truth: undefined, board: undefined })))}`); return null; } await sleep(25); } }
   async friends() { // through the buttons, as a person would
     const [a, b] = this.p.map((v) => v.page);
     for (const p of [a, b]) { await p.click('#fr-go'); await p.click('[data-go=friend-on]'); }
@@ -84,7 +87,7 @@ class Table {
   }
   // Play until the match is over. `reloads`: try one on each side, and on both, in every phase there is.
   async play({ reloads, calm, resigns, limit = 20000, ms = 100000, during, enough = () => false } = {}) {
-    const end = Date.now() + ms, want = this.want, tried = (k) => { if (want.has(k)) return false; want.add(k); return true; };
+    const end = Date.now() + ms * SLOW, want = this.want, tried = (k) => { if (want.has(k)) return false; want.add(k); return true; };
     let quiet = Date.now(), last = '';
     for (let n = 0; n < limit && Date.now() < end; n++) {
       const l = await this.both(), now = JSON.stringify([l[0].acts, l[1].acts, l.map((x) => [x.phase, x.hold, x.busy, x.draft.length, x.sheet, x.shown])]);
@@ -103,7 +106,7 @@ class Table {
         }
         if (x.hold && x.sheet && x.status !== 'over') { if (!x.over) { await this.p[i].page.click('[data-go=next]').catch(() => {}); did = 'next'; } } else if (x.mine) { const r = await this.p[i].page.evaluate((o) => hand(o), { x: rnd(), half: !!reloads && rnd() < 0.15, calm, turn: reloads && !['0:double, theirs', '1:double, theirs', '0:double, mine', '1:double, mine', 'both:double, mine', 'both:double, theirs'].every((k) => want.has(k)), hold: reloads && [...want].filter((k) => k.includes('offer')).length < 6, resign: resigns && x.acts[i] > 9 && rnd() < ([...want].filter((k) => k.includes('offer')).length < 6 ? 0.5 : 0.02) }); if (r !== 'no') { did = r; this.did[r] = (this.did[r] || 0) + 1; } }
       }
-      if (now === last && !did) { if (Date.now() - quiet > 15000) { this.bad.push(`stuck: ${now} ${JSON.stringify(l.map((x) => ({ ...x, truth: undefined, board: undefined })))}`); return l; } await sleep(12); } else quiet = Date.now();
+      if (now === last && !did) { if (Date.now() - quiet > 15000 * SLOW) { this.bad.push(`stuck: ${now} ${JSON.stringify(l.map((x) => ({ ...x, truth: undefined, board: undefined })))}`); return l; } await sleep(12); } else quiet = Date.now();
       last = now;
     }
     this.bad.push('not finished in time'); return this.both();
@@ -161,7 +164,7 @@ const RUNS = {
     const t = await new Table('a game without the cube, one page open at a time').open(browser, base); await t.friends(); await t.begin({ length: 1, cube: false });
     await t.until((x, y) => x.phase === 'move' && y.phase === 'move' && !x.showing && !y.showing, 'the opening roll');
     let now = (await t.look(0)).mine ? 0 : 1, turns = 0;
-    const end = Date.now() + 50000;
+    const end = Date.now() + 50000 * SLOW;
     await t.p[1 - now].page.goto('about:blank');
     for (; Date.now() < end; turns++) {
       const pg = t.p[now].page; let x;
