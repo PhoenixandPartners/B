@@ -188,12 +188,21 @@ test('a half-played game goes on with the very dice it would have had', async ()
 });
 
 test('the engine is asked about a position, its dice and the score, and nothing else', async () => {
-  const mt = new Match({ mode: 'two', length: 3, jacoby: false }), seen = [];
-  while (mt.s.phase !== 'over') await C.turn(mt, ['bibi', 'felix'], (fn, lv, ...a) => { seen.push([fn, lv, ...a]); return N[fn](...a); });
-  assert.ok(seen.length > 20);
-  const told = JSON.stringify(seen);
-  assert.ok(!told.includes(mt.s.secret)); assert.ok(seen.every((a) => a.length <= 8));
-  for (const e of mt.s.log) if (e.t === 'skip') assert.ok(!e.d);
+  let asked = 0, ended = 0;
+  for (let g = 0; g < 200 && (asked < 150 || ended < 3); g++) { // one game alone can be over after a few turns, when a double is dropped
+    const mt = new Match({ mode: 'two', length: 3, jacoby: false }), seen = [];
+    while (mt.s.phase !== 'over') await C.turn(mt, ['bibi', 'felix'], (fn, lv, ...a) => {
+      seen.push([fn, lv, ...a]);
+      if (fn === 'chooseMove') assert.deepEqual(a.slice(2, 4), mt.s.dice, 'dice other than those on the table');
+      assert.ok(['chooseMove', 'chooseDouble', 'chooseTake'].includes(fn));
+      return N[fn](...a);
+    });
+    assert.ok(!JSON.stringify(seen).includes(mt.s.secret), 'the secret of the dice was passed on');
+    assert.ok(seen.every((a) => a.length <= 8 && a.every((x) => x !== mt && x !== mt.s)));
+    for (const e of mt.s.log) if (e.t === 'skip') assert.ok(!e.d);
+    asked += seen.length; ended++;
+  }
+  assert.ok(asked >= 150 && ended >= 3, `${asked} questions in ${ended} games`);
 });
 
 test('whole tournaments, every match really played, to the end', async () => {
