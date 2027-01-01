@@ -82,6 +82,7 @@
       const human = this.human(s.phase === 'double' ? 1 - s.turn : s.turn);
       if (s.phase === 'roll') {
         if (!human) return this.botRoll(run);
+        if (this.m.stuck() && !this.mayDouble()) return this.skip(run);
         if (this.auto || (S.autoRoll && !this.m.canDouble())) { await this.pause(260); if (run === this.run) this.roll(); }
       } else if (s.phase === 'double') { if (!human) this.botAnswer(run); }
       else if (s.phase === 'move') { if (human) this.humanMove(run); else this.botMove(run); }
@@ -112,7 +113,7 @@
     // ---- the human's turn
     async roll() {
       const run = this.run, s = this.s, v = this.view;
-      if (s.phase !== 'roll' || this.busy) return;
+      if (s.phase !== 'roll' || this.busy || this.m.stuck()) return;
       const could = this.m.canDouble(), p = s.turn;
       this.busy = true;
       v.clearMarks(); v.clearArrows(); this.hinted = null; this.card('');
@@ -142,6 +143,19 @@
         }
       }
       if (m.canFinishTurn() && !S.confirm) { await this.pause(420); if (run === this.run && m.canFinishTurn()) this.done(); }
+    }
+    // Shut out, yet with enough checkers off that turning the cube is worth a thought: then the player decides.
+    mayDouble() { return !this.auto && this.m.canDouble() && R.offCount(this.m.board, this.s.turn) >= 8; }
+    // Nothing could be played whatever came up, so there is no roll.
+    async skip(run) {
+      const s = this.s, again = s.log.slice(-4).some((r) => r.t === 'skip' && r.p === s.turn);
+      this.busy = true; this.center();
+      this.view.clearDice(s.turn);
+      this.note(this.human(s.turn) && s.mode !== 'two' ? 'No roll: you can’t move' : `No roll: ${this.name(s.turn)} can’t move`);
+      await wait(again ? 800 : 1500); if (run !== this.run) return;
+      this.note(''); this.busy = false;
+      this.m.skip(); this.ended = Date.now();
+      this.advance();
     }
     async pass(run) {
       this.busy = true; // nothing the player does may end this turn a second time
@@ -234,7 +248,7 @@
     main() {
       const s = this.s;
       if (this.busy || this.early) return;
-      if (s.phase === 'roll') this.roll(); else if (s.phase === 'move') this.done(); else if (s.phase === 'double') this.answer(true);
+      if (s.phase === 'roll') { if (this.m.stuck()) this.skip(this.run); else this.roll(); } else if (s.phase === 'move') this.done(); else if (s.phase === 'double') this.answer(true);
     }
     alt() {
       const s = this.s;
@@ -311,6 +325,7 @@
         }
       }
       if (this.m.canDouble() && await this.engine('chooseDouble', b, p, c, s.level)) { if (run === this.run) { await this.pause(500); if (run === this.run) this.double(); } return; }
+      if (this.m.stuck()) return this.skip(run);
       await this.pause(Math.max(0, 620 - (Date.now() - t0))); if (run !== this.run) return;
       this.roll();
     }
@@ -462,7 +477,7 @@
       const s = this.s, C = $('center'), main = $('c-main'), un = $('c-undo'), alt = $('c-alt'), who = s.phase === 'double' ? 1 - s.turn : s.turn;
       const on = !this.busy && (!this.rev || this.practice) && !this.auto && s.turn >= 0 && this.human(who);
       const done = on && s.phase === 'move' && this.m.canFinishTurn() && s.steps.length;
-      const text = !on ? '' : s.phase === 'roll' ? 'Roll' : done ? 'Done' : s.phase === 'double' ? 'Take' : '';
+      const text = !on ? '' : s.phase === 'roll' ? (this.m.stuck() ? 'Skip' : 'Roll') : done ? 'Done' : s.phase === 'double' ? 'Take' : '';
       const at = document.activeElement;
       if (at && at.parentElement === C) this.lost = true; // its button may be about to go: refresh() finds the focus a new place
       main.hidden = !text; if (text) main.textContent = text;

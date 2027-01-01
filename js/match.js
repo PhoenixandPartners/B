@@ -69,6 +69,21 @@
       return this.s.dice;
     }
 
+    // No roll at all could be played: on the bar against six closed points, most often.
+    // Then nothing is rolled and the turn passes. A roll needs one of its numbers to be
+    // playable on its own first, so the six numbers say it all.
+    stuck() {
+      const s = this.s;
+      return s.phase === 'roll' && [1, 2, 3, 4, 5, 6].every((d) => !R.legalSteps(this.board, s.turn, [d]).length);
+    }
+    skip() {
+      const s = this.s;
+      if (!this.stuck()) throw new Error('There may be a move to play.');
+      s.log.push({ t: 'skip', p: s.turn, b: s.board, c: this.ctx() }); // no dice are drawn, so the sealed order of the rolls is untouched
+      s.turn = 1 - s.turn;
+      s.dice = null; s.left = []; s.steps = []; s.start = s.board;
+    }
+
     // --- cube
     // A player who already wins the match at the current stake has a dead cube:
     // doubling could only help the opponent, so it is not offered.

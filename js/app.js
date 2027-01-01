@@ -376,7 +376,7 @@
         ['The aim', 'Bring all fifteen of your checkers into your home board, points 1 to 6, then take them off. First to take off all fifteen wins. The big number beside your name is your pip count: how many steps you still have to go. It starts at 167.'],
         ['Moving', 'Each die moves one checker that many points toward home. One checker may use both. You may land on an empty point, on your own checkers, or on a single opposing checker, but never where the opponent has two or more. Doubles are played four times.'],
         ['You must play both dice if you can', 'If only one can be played, it has to be the higher one when there is a choice. The game only offers moves that respect this.'],
-        ['Hitting', 'Landing on a single opposing checker sends it to the bar. It must come back in on your side of the board before its owner can move anything else.'],
+        ['Hitting', 'Landing on a single opposing checker sends it to the bar. It must come back in on your side of the board before its owner can move anything else. If no roll could bring it in, its owner does not roll and the turn passes.'],
         ['Taking off', 'Once all your checkers are home, a die takes off a checker from that point. If the die is higher than your highest point, it takes one from the highest.'],
         ['Points', 'A win is worth 1 point, a gammon 2 (the loser has taken nothing off), and a backgammon 3 (and still has a checker on the bar or in the winner’s home). Multiply by the cube.'],
         ['The doubling cube', 'Before rolling, you may offer to double the stakes. The opponent takes, and then owns the cube, or drops and loses the current stake. Only the owner may double again.'],
