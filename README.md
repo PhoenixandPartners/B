@@ -24,6 +24,10 @@ Opening `index.html` straight from disk also works.
   one step at a time, confirm at the end of the turn.
 - **Hints and a coach** who speaks up before a serious mistake, if you want one.
 - **A full game review.** See below.
+- **A fair match**: every opponent shows your own chance of beating them, worked
+  out from your results, and one is marked as a good match for you.
+- **Luck in perspective**: Stats shows your luck over all games next to the range
+  that fair dice usually give.
 - **Trophies**: a medal for each opponent, achievements, a rating, and prizes to
   play with.
 - **Eight short lessons** on the real board, from which way to move to when to
@@ -114,11 +118,14 @@ not an oracle.
 | `js/net.js`, `js/brain.js` | The engine and its weights |
 | `js/engine.js`, `js/worker.js` | Runs the engine off the main thread |
 | `js/geo.js`, `js/art.js` | Where everything sits, and painting it |
+| `js/painter.js`, `js/paint-worker.js` | Keeps the painting off the main thread, and keeps what is painted |
 | `js/board.js` | The board on screen: checkers, dice, cube, touch, keyboard |
 | `js/play.js` | Runs a match: turns, undo, hints, coach |
 | `js/review.js`, `js/reviewer.js` | The game review: judgement and words, then the screens |
 | `js/learn.js`, `js/trophies.js`, `js/store.js`, `js/sound.js` | Lessons, trophies, saving, sound |
-| `js/app.js`, `app.css` | Screens around the board |
+| `js/odds.js`, `js/picker.js`, `js/luck.js` | Your chances against each opponent, choosing one, luck over many games |
+| `js/finale.js` | The moment after a win |
+| `js/app.js`, `app.css`, `sheets.css` | Screens around the board |
 | `training/` | How the network was made and measured |
 
 Everything you do is kept in this browser's local storage. When the game is
