@@ -194,7 +194,7 @@
     },
     views() { return `<fieldset><legend>View</legend><div class="pick">${[['2d', 'Flat'], ['3d', '3D']].map(([v, n]) => `<label><input type="radio" name="s-view" data-s="view" value="${v}" ${S.view === v ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></fieldset>`; },
     viewed(solid, why) { // the board has changed over, or could not
-      if (why) { Store.set('view', '2d'); this.say('Showing the flat board', `${why}. You can carry on as you were.`); }
+      if (why) { Store.set('view', '2d'); this.say('Showing the flat board', `${why}.`); }
       for (const i of sheet.querySelectorAll('[name=s-view]')) i.checked = i.value === (solid ? '3d' : '2d');
     },
     async paintLooks() {
@@ -327,7 +327,7 @@
       this.pop(list.map((x) => `${medal(x.key, 48, x.tier)}<div><b>${esc(x.name)}</b><small>${esc(x.how)}</small></div>`).join(''));
       paintMedals($('toast')); Sound.play('win', 0.6);
     },
-    say(title, text) { this.pop(`<div><b>${esc(title)}</b><small>${esc(text)}</small></div>`); },
+    say(title, text) { this.pop(`<div style="margin-left:8px"><b>${esc(title)}</b><small>${esc(text)}</small></div>`); },
     pop(html) {
       const t = $('toast');
       t.innerHTML = html;

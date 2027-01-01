@@ -487,7 +487,7 @@
       if (!this.rev) $('match').innerHTML = s.length ? `<b>${s.crawford ? 'Crawford game' : `Match to ${s.length}`}</b>You need ${this.m.away(v.viewer)}` : `<b>Unlimited</b>Game ${s.gameNo}`;
       if (!this.rev && s.mode === 'two' && s.length) $('match').innerHTML = `<b>${s.crawford ? 'Crawford game' : `Match to ${s.length}`}</b>Game ${s.gameNo}`;
       const goal = [0, 1].map((p) => R.pips(b, p));
-      if (now) { this.shown = goal; clearInterval(this.count); return; }
+      if (now) { this.shown = goal; clearInterval(this.count); this.count = null; return; }
       if (goal.some((g, p) => g !== this.shown[p]) && !this.count) { // the pip count ticks down (or jumps up after a hit)
         this.count = setInterval(() => {
           const g2 = [0, 1].map((p) => R.pips(this.rev && this.rev.board ? this.rev.board : this.m.board, p));

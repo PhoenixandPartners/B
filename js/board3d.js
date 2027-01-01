@@ -20,6 +20,7 @@
 
     // ---------------------------------------------------------------- setting up and clearing away
     enter() {
+      this.tweens = []; this.keep = {}; this.marked = []; this.cage = null; this.moved = true; // first, so that leave() can tidy up after a failure at any point below
       const canvas = document.createElement('canvas'), gl = canvas.getContext('webgl2', { antialias: true, alpha: true, powerPreference: 'high-performance' });
       if (!gl) throw new Error('no WebGL');
       this.canvas = canvas; canvas.className = 'solid-view'; canvas.setAttribute('aria-hidden', 'true');
@@ -30,8 +31,8 @@
       r.debug.checkShaderErrors = false;
       this.scene = new T.Scene(); this.eye = new T.PerspectiveCamera(); this.eye.matrixAutoUpdate = false;
       const sun = this.sun = new T.DirectionalLight('#fff8ef', 2.5); sun.castShadow = true; this.scene.add(sun, sun.target);
+      this.near = new T.DirectionalLight('#ffffff', 0.85); this.near.position.set(0.25, 0.22, 1); this.scene.add(this.near); // a little light from the player's side, or the faces turned to them would be nearly black
       this.fill = new T.HemisphereLight('#ffffff', '#6b5a4c', 0.35); this.scene.add(this.fill);
-      this.tweens = []; this.keep = {}; this.gone = []; this.dice = new Map(); this.marked = []; this.cage = null; this.moved = true;
       this.pins = layer('div', 'pins', this.hot); this.air = layer('svg', 'ink air', this.hot);
       this.app = this.host.closest('[data-screen]');
       this.host.classList.add('solid'); if (this.app) this.app.classList.add('solid');
@@ -47,15 +48,14 @@
     }
     leave() {
       this.finish(); cancelAnimationFrame(this.raf); this.raf = 0;
-      this.ear.abort(); if (this.watch) this.watch.disconnect(); if (this.mind) this.mind.disconnect();
+      if (this.ear) this.ear.abort(); if (this.watch) this.watch.disconnect(); if (this.mind) this.mind.disconnect();
       Object.values(this.keep).forEach((k) => k.free()); this.keep = {};
-      this.gl.dispose(); this.gone = null;
-      const lose = this.gl.getContext().getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); // browsers allow only a few at a time
-      this.canvas.remove(); this.pins.remove(); this.air.remove();
+      if (this.gl) { this.gl.dispose(); const lose = this.gl.getContext().getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); } // browsers allow only a few at a time
+      for (const e of [this.canvas, this.pins, this.air]) if (e) e.remove();
       this.host.classList.remove('solid'); if (this.app) this.app.classList.remove('solid');
       for (const l of [this.marks, this.ink, this.hot]) l.style.cssText = '';
-      for (const k of ['gl', 'scene', 'eye', 'sun', 'fill', 'canvas', 'air', 'pins', 'seat', 'cam', 'parts', 'rings', 'block', 'watch', 'mind', 'tick']) delete this[k];
-      for (const e of this.all) delete e.at3;
+      for (const k of ['gl', 'scene', 'eye', 'sun', 'near', 'fill', 'canvas', 'air', 'pins', 'seat', 'cam', 'parts', 'rings', 'block', 'watch', 'mind', 'tick', 'pieces', 'dieKit']) delete this[k];
+      for (const e of this.all) { delete e.at3; delete e.struck; }
       const st = this.host.style; st.removeProperty('--mx'); st.removeProperty('--my');
     }
     // The graphics card was taken away (a phone under pressure, a driver restart). Play goes on flat, and 3D is tried again.
@@ -84,7 +84,7 @@
     }
     paint(tell = true) {
       if (!this.w) return;
-      this.finish();
+      this.finish((t) => t !== 'cam'); this.era = (this.era || 0) + 1;
       const { g, cam, size } = this.seat = M.seat(this.w, this.h, { homeRight: this.look.homeRight }), st = this.host.style, key = this.look.board, B = Art.parts.board(key), dpr = Math.min(3, root.devicePixelRatio || 1);
       this.g = g; this.ds = size.die;
       st.width = this.w + 'px'; st.height = this.h + 'px';
@@ -92,7 +92,7 @@
       const sharp = Math.min(8, this.gl.capabilities.getMaxAnisotropy()), sizeKey = [this.w, this.h, this.look.homeRight].join(), S = this.scene;
       const fine = Math.min(2, dpr) * 1.1, res = Math.min(fine, 2048 / g.w, 2048 / g.h);
       S.environment = this.made('room', B.ui.table, (own) => own(K.room(this.gl, B.ui.table2))).texture;
-      S.environmentIntensity = B.flat ? 0.4 : 0.5; this.fill.intensity = B.flat ? 1.5 : 0.35; this.sun.intensity = B.flat ? 2 : 2.5;
+      S.environmentIntensity = B.flat ? 0.4 : 0.5; this.fill.intensity = B.flat ? 1.5 : 0.35; this.sun.intensity = B.flat ? 1.9 : 2.4;
 
       this.made('case', [key, sizeKey, this.look.numbers, res.toFixed(3)].join('|'), (own) => {
         const F = B.frame, mat = Art.parts.material(F.mat), shapes = K.caseShapes(g, size, mat, F.crest), map = own(K.skin(K.plan(g, key, res, { numbers: this.look.numbers }), { sharp }));
@@ -148,7 +148,7 @@
     // Two views: seated at the board, and the sweeping one behind the menu.
     views() {
       const c = this.seat.cam, w = this.w, h = this.h;
-      if (!this.app || this.app.dataset.screen !== 'home') return c;
+      if (!this.atHome) return c;
       const wide = innerWidth > innerHeight * 1.08;
       return wide ? { ...c, tilt: 0.9, turn: -0.42, dist: w * 2.3, f: w * 2.3 * 1.42, ox: w * 1.2, oy: h * 0.62 } : { ...c, tilt: 0.9, turn: -0.36, dist: w * 2.3, f: w * 2.3 * 1.24, ox: w * 0.6, oy: h * 0.13 };
     }
@@ -160,13 +160,15 @@
         Object.assign(this.canvas.style, { left: box.x + 'px', top: box.y + 'px', width: W + 'px', height: H + 'px' });
         this.gl.setPixelRatio(ratio); this.gl.setSize(W, H, false);
       }
-      this.cam = { ...this.views() }; this.aim();
+      if (!this.cam || (this.home === this.atHome && !this.tweens.some((t) => t.tag === 'cam'))) { this.home = this.atHome; this.cam = { ...this.views() }; }
+      this.aim(); this.pose();
     }
+    get atHome() { return !!this.app && this.app.dataset.screen === 'home'; }
     pose() { // glide between the two views
-      if (!this.cam) return;
-      const a = { ...this.cam }, b = this.views();
-      this.run('cam', this.speed === 0 || still() ? 0 : 950, (t) => { const q = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2; for (const k of Object.keys(b)) this.cam[k] = mix(a[k], b[k], q); this.aim(); });
-      this.wake();
+      if (!this.cam || this.home === this.atHome) return;
+      this.home = this.atHome;
+      const a = { ...this.cam };
+      this.run('cam', this.speed === 0 || still() ? 0 : 950, (t) => { const b = this.views(), q = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2; for (const k of Object.keys(b)) this.cam[k] = mix(a[k], b[k], q); this.aim(); });
     }
     aim() {
       const c = this.cam, e = this.eye, b = this.box, near = c.dist * 0.3, far = c.dist * 2.2, s = Math.sin(c.tilt), k = Math.cos(c.tilt), P = e.projectionMatrix.elements;
@@ -187,11 +189,11 @@
     // ---------------------------------------------------------------- time
     // One clock for everything that moves. Every promise it gives is kept: if the page is hidden, a newer
     // position arrives or frames stop coming, the movement jumps to its end.
-    run(tag, ms, step) {
+    run(tag, ms, step, to) { // to: where a checker will end up, so place() can tell a movement that is still right from one that is not
       this.tweens.filter((t) => t.tag === tag).forEach((t) => this.end(t, false));
       if (!(ms > 0) || document.hidden) { step(1); this.wake(); return Promise.resolve(); }
       return new Promise((ok) => {
-        const t = { tag, ms, step, ok, t0: null }; t.timer = setTimeout(() => this.end(t), ms + 700);
+        const t = { tag, ms, step, ok, to, t0: null }; t.timer = setTimeout(() => this.end(t), ms + 700);
         this.tweens.push(t); step(0); this.wake();
       });
     }
@@ -213,7 +215,7 @@
       if (this.tweens.length || busy) { this.pace(now); this.wake(); } else this.beat = 0;
     }
     pace(now) { // a phone that cannot keep up gets fewer pixels rather than fewer frames
-      if (this.beat) { const d = now - this.beat; this.slow = mix(this.slow || 16, Math.min(d, 90), 0.06); if (this.slow > 27 && (this.thrift || 1) > 0.55 && BG.Board3D.adapt) { this.thrift = (this.thrift || 1) * 0.84; this.slow = 16; this.cage = null; const c = this.cam; this.frame(); this.cam = c; this.aim(); } }
+      if (this.beat) { const d = now - this.beat; this.slow = mix(this.slow || 16, Math.min(d, 90), 0.06); if (this.slow > 27 && (this.thrift || 1) > 0.55 && BG.Board3D.adapt) { this.thrift = (this.thrift || 1) * 0.84; this.slow = 16; this.cage = null; this.frame(); } }
       this.beat = now;
     }
 
@@ -233,7 +235,12 @@
           if (e.busy) return;
           const s = this.rest(p, loc, k, st.length, e), a = e.at3;
           if (glide && a && Math.hypot(a.x - s.x, a.y - s.y, a.z - s.z) > 0.5) this.carry(e, s, glide, 0.5);
-          else if (!this.tweens.some((t) => t.tag === e)) e.at3 = s;
+          else {
+            const t = this.tweens.find((q) => q.tag === e);
+            if (t && t.to && Math.hypot(t.to.x - s.x, t.to.y - s.y, t.to.z - s.z) < 0.5) return; // still settling there
+            if (t) this.end(t, false);
+            e.at3 = s;
+          }
         });
       }
       this.counts(); this.wake();
@@ -242,47 +249,45 @@
       const cap = Math.round(this.g.ph / this.g.d - 0.35);
       this.pins.querySelectorAll('.pile').forEach((x) => x.remove());
       for (const p of [0, 1]) for (let loc = 0; loc < 25; loc++) {
-        const n = this.stacks[p][loc].length; if (n <= cap) continue;
+        const n = this.stacks[p][loc].filter((e) => !e.busy).length; if (n <= cap) continue;
         const s = this.slot(p, loc, n - 1, n), b = document.createElement('b'); b.className = 'pile'; b.innerHTML = `<i>${n}</i>`; b.style.transform = `translate(${s.x}px,${s.y}px)`; this.pins.append(b);
       }
     }
     show(board, o) { this.finish((t) => t && t.p !== undefined && !!t.style); super.show(board, o); }
 
     // Pick up, carry, put down. `hop` is how high it goes.
-    carry(e, to, ms, hop = 1, { drop = 0, settle = true } = {}) {
+    carry(e, to, ms, hop = 1, drop = 0) {
       const a = e.at3 || to, dx = to.x - a.x, dz = to.z - a.z, dist = Math.hypot(dx, dz), c = this.g.cw, high = (c * 0.75 + Math.min(c * 1.1, dist * 0.14)) * hop, top = Math.max(a.y, to.y + drop), q0 = a.q, turn = dist > 1 ? [dz / dist, 0, -dx / dist] : [1, 0, 0];
       return this.run(e, ms, (t) => {
         const s = ease(clamp((t - 0.05) / 0.9, 0, 1)), up = Math.sin(PI * Math.min(1, t ** 0.86)) ** 0.8, lean = Math.sin(2 * PI * s) * 0.2 * hop;
         const y = mix(a.y, to.y + drop, s), q = a.edge === to.edge ? M.slerp(q0, to.q, s) : M.slerp(q0, to.q, ease(clamp((t - 0.25) / 0.5, 0, 1)));
         e.at3 = { x: mix(a.x, to.x, s), y: t === 1 ? to.y + drop : Math.max(y, mix(y, top, 0.2)) + high * (t === 1 ? 0 : up), z: mix(a.z, to.z, s), edge: to.edge, q: lean && t < 1 ? M.qmul(M.qaxis(...turn, lean), q) : q };
-      }).then(() => { if (this.gl && settle && ms && hop > 0.6 && !e.busy0) this.settle(e, to, 1); });
+      }, to);
     }
     settle(e, to, k) { // the last small rattle as it comes to rest
-      if (e.at3 && Math.hypot(e.at3.x - to.x, e.at3.z - to.z) > 0.5) return;
+      if (!e.at3 || Math.hypot(e.at3.x - to.x, e.at3.z - to.z) > 0.5) return;
       const a = Math.random() * 2 * PI, n = [Math.cos(a), 0, Math.sin(a)], r = this.g.d / 2;
-      this.run(e, 190 * this.speed, (t) => { const w = (1 - t) ** 2 * Math.abs(Math.cos(t * PI * 2.5)) * 0.075 * k; e.at3 = t === 1 ? to : { ...to, y: to.y + r * Math.sin(w), q: M.qmul(M.qaxis(...n, w), to.q) }; });
+      this.run(e, 190 * this.speed, (t) => { const w = (1 - t) ** 2 * Math.abs(Math.cos(t * PI * 2.5)) * 0.075 * k; e.at3 = t === 1 ? to : { ...to, y: to.y + r * Math.sin(w), q: M.qmul(M.qaxis(...n, w), to.q) }; }, to);
     }
     async fly(e, to, scale = 1, hit = null) {
       const a = e.at3 || to, dist = Math.hypot(to.x - a.x, to.z - a.z);
       if (!this.speed || still() || (dist < 1 && !e.struck)) { e.at3 = to; e.struck = null; this.wake(); return; }
-      const ms = clamp(250 + dist * 0.8, 230, 640) * this.speed * scale;
+      const ms = clamp(250 + dist * 0.8, 230, 640) * this.speed * scale, gen = this.gen, era = this.era;
       if (e.struck) return this.knocked(e, to, ms * 1.12);
-      e.busy0 = true;
-      await this.carry(e, to, ms, scale < 0.6 ? 0.5 : 1, { drop: hit ? this.seat.size.thick : 0, settle: !hit });
-      e.busy0 = false;
-      if (!this.gl) return;
-      if (!hit) { if (e.at3 && Math.hypot(e.at3.x - to.x, e.at3.z - to.z) < 0.5) this.settle(e, to, 1); return; }
+      await this.carry(e, to, ms, scale < 0.6 ? 0.5 : 1, hit ? this.seat.size.thick : 0);
+      if (!this.gl || gen !== this.gen || era !== this.era) return; // another position, or another size of board, came along meanwhile
+      if (!hit) { this.settle(e, to, 1); return; }
       hit.struck = { x: to.x - a.x, z: to.z - a.z }; // it lands on the lone checker, which shoots out from under it
       const y0 = to.y + this.seat.size.thick;
-      this.run(e, 150 * this.speed, (t) => { const u = clamp((t - 0.25) / 0.75, 0, 1); e.at3 = { ...to, y: mix(y0, to.y, u * u), q: M.qmul(M.qaxis(1, 0, 0, Math.sin(PI * u) * 0.12), to.q) }; }).then(() => { if (this.gl && e.at3) this.settle(e, to, 0.8); });
+      this.run(e, 150 * this.speed, (t) => { const u = clamp((t - 0.25) / 0.75, 0, 1); e.at3 = { ...to, y: mix(y0, to.y, u * u), q: M.qmul(M.qaxis(1, 0, 0, Math.sin(PI * u) * 0.12), to.q) }; }, to).then(() => { if (this.gl && era === this.era) this.settle(e, to, 0.8); });
     }
     knocked(e, to, ms) { // kicked out sideways, over once in the air, and down on the bar
-      const a = e.at3, in1 = a.z > 0 ? -1 : 1, c = this.g.cw, side = Math.sign(e.struck.x || 1), P = [[a.x, a.y, a.z], [a.x + side * c * 0.5, a.y + c * 0.25, a.z + in1 * c * 2.1], [mix(a.x, to.x, 0.72), to.y + c * 3.4, mix(a.z, to.z, 0.7)], [to.x, to.y, to.z]], flip = [in1, 0, -side * 0.35], n = Math.hypot(...flip);
+      const a = e.at3, era = this.era, in1 = a.z > 0 ? -1 : 1, c = this.g.cw, side = Math.sign(e.struck.x || 1), P = [[a.x, a.y, a.z], [a.x + side * c * 0.5, a.y + c * 0.25, a.z + in1 * c * 2.1], [mix(a.x, to.x, 0.72), to.y + c * 3.4, mix(a.z, to.z, 0.7)], [to.x, to.y, to.z]], flip = [in1, 0, -side * 0.35], n = Math.hypot(...flip);
       e.struck = null;
       return this.run(e, ms, (t) => {
         const u = t, v = 1 - u, b = [v * v * v, 3 * v * v * u, 3 * v * u * u, u * u * u], at = [0, 1, 2].map((i) => b.reduce((s, k, j) => s + k * P[j][i], 0)), r = ease(clamp((t - 0.12) / 0.74, 0, 1)) * 2 * PI;
         e.at3 = t === 1 ? to : { x: at[0], y: at[1], z: at[2], edge: 0, q: M.qmul(M.qaxis(...flip.map((x) => x / n), r), M.slerp(a.q, to.q, t)) };
-      }).then(() => { if (this.gl) this.settle(e, to, 1.3); });
+      }, to).then(() => { if (this.gl && era === this.era) this.settle(e, to, 1.3); });
     }
     sync() { // positions to the graphics card
       const m = new T.Matrix4(), v = new T.Vector3(), q = new T.Quaternion(), s = new T.Vector3(), r = this.g.d / 2, n = [0, 0];
@@ -303,7 +308,13 @@
       return o;
     }
     // The middle of the board belongs to the buttons and messages; dice keep out of it, as far as there is room.
-    keepOut(room) { const k = this.seat.cam.f / this.seat.cam.dist, b = Math.max(92, this.g.d * k * 3.3) / 2 + 4, w = (room === 0 ? Math.max(b, 88) : b) / k, h = (room === 0 ? 34 : 30) / k; return room > 1 ? [] : [{ x0: -w, x1: w, z0: -h - 6, z1: h }]; }
+    keepOut(room) {
+      if (room > 1) return [];
+      const d = (this.g.d * this.seat.cam.f) / this.seat.cam.dist, c = M.project(this.seat.cam, 0, this.seat.size.rail, 0), w = Math.max(92, d * 3.3) / 2 + 4, h = clamp(d * 1.62, 50, 92) / 2 + 3;
+      return [room ? this.behind(c.x - w, c.y - h, c.x + w, c.y + h) : this.behind(c.x - Math.max(w, 88), c.y - Math.max(h, 30), c.x + Math.max(w, 88), c.y + Math.max(h, 30))];
+    }
+    // The part of the board where a die would show behind this rectangle of the screen: its foot is lowest in the picture, its far top edge highest.
+    behind(l, t, r, b) { const c = this.seat.cam, p = M.unproject(c, l, t, 0), q = M.unproject(c, r, b, this.ds), o = M.unproject(c, l, b, 0), e = M.unproject(c, r, t, 0); return { x0: Math.min(p.x, o.x), x1: Math.max(q.x, e.x), z0: p.z, z1: q.z }; }
     spots(p, n) { // side by side in the clear part of the field, two by two where there is no room for a row
       const box = this.field(p), s = this.ds, posts = this.posts(), right = box.x0 > 0;
       for (const r of [0, 1, 2]) {
@@ -322,7 +333,7 @@
       if (!this.g) return;
       const live = roll && this.speed && !still() && !document.hidden && this.seat;
       let t = null;
-      if (live) for (const r of [0, 1]) if (!t) t = M.toss({ vals, s: this.ds, box: this.field(p), posts: this.posts(), keep: this.keepOut(r), from: p === this.viewer ? 1 : -1, side: p === this.viewer ? 1 : -1, unit: this.g.cw });
+      if (live) for (const r of [0, 1]) if (!t) t = M.toss({ vals, s: this.ds, box: this.field(p), posts: this.posts(), keep: this.keepOut(r), from: p === this.viewer ? 1 : -1, side: p === this.viewer ? 1 : -1, unit: this.g.cw, limit: 26 });
       if (!t) { this.placeDice(p); return; }
       if (this.sound) this.sound('rattle');
       const k = { i: 0 }, half = this.ds / 2, sp = this.speed;
@@ -355,9 +366,9 @@
     spend(w, on) {
       if (w.used === on) return;
       w.used = on;
-      const m = w.mesh.material, a = m.opacity, b = on ? 0.36 : 1;
-      m.transparent = true; w.mesh.castShadow = !on;
-      this.run(m, 180, (t) => { m.opacity = mix(a, b, t); m.transparent = m.opacity < 1; });
+      const m = w.mesh.material, a = m.opacity, b = on ? 0.4 : 1, clear = (v) => { if (m.transparent !== v) { m.transparent = v; m.needsUpdate = true; } };
+      w.mesh.castShadow = !on; clear(true);
+      this.run(m, 180, (t) => { m.opacity = mix(a, b, t); if (t === 1) clear(on); });
     }
     spent(w) { return w.mesh ? w.used : super.spent(w); }
     clearDice(p) {
@@ -371,12 +382,10 @@
     // If a button appears where dice lie, the dice move over.
     clearButtons() {
       if (!this.seat || !this.gl || this.tweens.some((t) => Array.isArray(t.tag))) return;
-      const c = this.seat.cam, o = this.host.getBoundingClientRect(), pad = 5, keep = [...this.host.querySelectorAll('.center button:not([hidden])')].map((b) => b.getBoundingClientRect()).filter((r) => r.width).map((r) => {
-        const a = M.unproject(c, r.left - o.left - pad, r.top - o.top - pad, this.ds), b = M.unproject(c, r.right - o.left + pad, r.bottom - o.top + pad, 0); return { x0: a.x, x1: b.x, z0: a.z, z1: b.z };
-      });
+      const o = this.host.getBoundingClientRect(), pad = 3, keep = [...this.host.querySelectorAll('.center button:not([hidden])')].map((b) => b.getBoundingClientRect()).filter((r) => r.width).map((r) => this.behind(r.left - o.left - pad, r.top - o.top - pad, r.right - o.left + pad, r.bottom - o.top + pad));
       if (!keep.length) return;
       for (const p of [0, 1]) {
-        const els = this.diceEls[p], m = this.ds * 0.62; if (!els.length || !els.some((w) => keep.some((r) => w.x > r.x0 - m && w.x < r.x1 + m && w.z > r.z0 - m && w.z < r.z1 + m))) continue;
+        const els = this.diceEls[p], m = this.ds * 0.7; if (!els.length || !els.some((w) => keep.some((r) => w.x > r.x0 - m && w.x < r.x1 + m && w.z > r.z0 - m && w.z < r.z1 + m))) continue;
         const at = M.places(els.map((w) => ({ x: w.x, z: w.z })), { s: this.ds, box: this.field(p), posts: this.posts(), keep });
         if (at.every(Boolean)) els.forEach((w, i) => this.slide(w, at[i].x, at[i].z, 180));
       }
@@ -429,7 +438,7 @@
       const c = this.seat.cam, g = this.g, t = this.seat.size.thick / 2, r = g.d / 2 + 0.5;
       let best = null, near = Infinity;
       for (const p of [0, 1]) for (let l = 0; l < 25; l++) for (const e of this.stacks[p][l]) {
-        const a = e.at3; if (!a || e.busy) continue;
+        const a = e.at3; if (!a || e.busy || (this.held && this.held.el === e)) continue; // never the one in the hand
         for (const h of [t, 0, -t]) { const q = M.unproject(c, x, y, a.y + h); if (Math.hypot(q.x - a.x, q.z - a.z) > r) continue; const deep = M.project(c, q.x, a.y + h, q.z).deep; if (deep < near) { near = deep; best = this.spot(p, this.unkey(l)); } break; }
       }
       if (best !== null) return best;

@@ -2,11 +2,12 @@
 // person, at several screen sizes. Not part of `npm test` because it needs
 // Playwright:  npm i -g playwright && npx playwright install chromium
 //              node test/browser.js [games per size]
+// VIEW=3d plays them on the 3D board.
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 let pw;
 for (const p of ['playwright', process.env.PLAYWRIGHT || '', path.join(process.execPath, '../../lib/node_modules/playwright')]) { try { pw = pw || require(p); } catch (_) { /* try the next place */ } }
 if (!pw) { console.error('Playwright is not installed.'); process.exit(2); }
-const ROOT = path.join(__dirname, '..'), GAMES = +process.argv[2] || 1;
+const ROOT = path.join(__dirname, '..'), GAMES = +process.argv[2] || 1, VIEW = process.env.VIEW || '2d';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -21,13 +22,13 @@ const look = () => { // runs in the page
 async function play(base, w, h, touch) {
   const browser = await pw.chromium.launch(), ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch }), page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(() => { if (!localStorage.getItem('backgammon.v2.settings')) localStorage.setItem('backgammon.v2.settings', JSON.stringify({ speed: 'instant', coach: 'off', last: { mode: 'bot', level: 'bibi', length: 0, cube: true, side: 'light' } })); });
+  await page.addInitScript((view) => { if (!localStorage.getItem('backgammon.v2.settings')) localStorage.setItem('backgammon.v2.settings', JSON.stringify({ speed: 'instant', coach: 'off', view, last: { mode: 'bot', level: 'bibi', length: 0, cube: true, side: 'light' } })); }, VIEW);
   await page.goto(base);
   await page.click('[data-go=bot]');
   await page.click('[data-go=begin]');
   await page.waitForTimeout(1000);
   let games = 0, moves = 0, same = 0, last = '';
-  const until = Date.now() + 90000 * GAMES;
+  const until = Date.now() + (VIEW === '3d' ? 400000 : 90000) * GAMES; // without a graphics card, 3D is drawn slowly
   while (games < GAMES && Date.now() < until) {
     const s = await page.evaluate(look);
     if (s.drift) { errors.push('the board on screen differs from the position'); break; }

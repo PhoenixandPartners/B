@@ -205,7 +205,7 @@
       const u = Math.sin((i / N) * TAU), v = (j / strip) * 2 - 1;
       colour(u * 0.9, v * 0.3 + Math.cos((i / N) * TAU) * 0.4);
       const a = (1 - smooth(0.1, 0.16, Math.abs(v))) * 0.7, e = smooth(0.66, 1, Math.abs(v)) * (side ? 0.5 : 0.62);
-      for (let c0 = 0; c0 < 3; c0++) q[k + c0] = mix(mix(C[c0], ring[c0], a), edge[c0], e);
+      for (let c0 = 0; c0 < 3; c0++) q[k + c0] = mix(mix(C[c0], ring[c0], a), edge[c0], e) * (side ? 1 : 0.84); // a light edge must stand apart from the light top of the next checker
       q[k + 3] = 255;
     }
     x.putImageData(es, 0, y0);

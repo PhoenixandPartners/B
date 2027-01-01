@@ -36,7 +36,7 @@
 
   // Sizes that only exist in depth, from the flat layout.
   function depths(g) {
-    return { thick: g.d * 0.3, rail: g.cw * (g.tall ? 0.42 : 0.46), base: g.cw * (g.tall ? 0.5 : 0.62), die: clamp(g.d * 0.9, 19, 56), cube: g.cubeTray ? g.cubeTray.w * 0.64 : g.bar.w * 0.84 };
+    return { thick: g.d * 0.3, rail: g.cw * (g.tall ? 0.42 : 0.46), base: g.cw * (g.tall ? 0.5 : 0.62), die: clamp(max(g.d * 0.9, min(26, (g.left.h - 2 * g.ph) * 0.28)), 19, 56), cube: g.cubeTray ? g.cubeTray.w * 0.64 : g.bar.w * 0.84 };
   }
 
   // Find the board and the view that fill w x h. The board is laid out deeper than the
@@ -197,10 +197,12 @@
   // A throw that shows `vals`. The numbers are given; only the tumbling is made up, and the faces are put on
   // the cubes before they leave the hand so that the right ones end on top.
   // from: -1 or 1, the side (left or right) the dice come from. Returns {paths, rest, knocks, time}.
-  function toss({ vals, s, box, posts = [], keep = [], from = 1, side = 1, unit, rnd = Math.random, tries = 24 }) {
+  function toss({ vals, s, box, posts = [], keep = [], from = 1, side = 1, unit, rnd = Math.random, tries = 24, limit = Infinity }) {
     const g = unit * 118, two = vals.slice(0, 2), mid = { x: (box.x0 + box.x1) / 2, z: (box.z0 + box.z1) / 2 }, span = box.x1 - box.x0;
     let best = null;
+    const t0 = limit < Infinity ? performance.now() : 0;
     for (let n = 0; n < tries; n++) {
+      if (best && limit < Infinity && performance.now() - t0 > limit) break; // a slow phone takes the best so far rather than keep the player waiting
       const land = mid.x + from * span * (0.3 - rnd() * 0.22), high = unit * (2.7 + rnd() * 0.9), t = 0.2 + rnd() * 0.05;
       const dice = two.map((_, i) => {
         const x0 = (from > 0 ? box.x1 : box.x0) + from * unit * (2.2 + rnd() + i * 1.1), z0 = mid.z + side * unit * (2.3 + rnd() * 0.8 + i * 0.5), y0 = high + i * s * 0.5, x1 = land + (i ? -1 : 1) * from * s * 0.5, z1 = mid.z + (i ? 1 : -1) * s * (0.4 + rnd() * 0.5);
@@ -208,7 +210,7 @@
       });
       const r = tumble({ dice, s, box, posts: posts.filter((c) => c.x > box.x0 && c.x < box.x1), gravity: g, rnd });
       if (!r.calm || !r.level) continue;
-      const spots = places(vals.length > 2 ? [...r.end, ...r.end.map((e) => ({ x: e.x * 0.5 + mid.x * 0.5, z: mid.z }))] : r.end, { s, box, posts, keep });
+      const spots = places(vals.length > 2 ? [...r.end, ...r.end.map((e) => ({ x: e.x + (e.x < mid.x ? 1.5 : -1.5) * s, z: e.z }))] : r.end, { s, box, posts, keep });
       if (spots.some((p) => !p)) continue;
       const cost = spots.slice(0, 2).reduce((a, p) => a + p.far, 0) + abs(r.time - 0.95) * 1.3 + (r.time > 1.4 ? 2 : 0);
       if (!best || cost < best.cost) best = { ...r, spots, cost };
